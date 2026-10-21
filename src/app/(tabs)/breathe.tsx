@@ -9,8 +9,8 @@ import { TECHNIQUES } from '@/constants/techniques';
 export default function BreatheTabScreen() {
   const insets = useSafeAreaInsets();
 
-  // Filter out any alias techniques for clean catalog display
-  const practices = TECHNIQUES.filter((t) => t.id !== 'coherent' && t.id !== 'physiological-sigh');
+  // Filter out any compatibility alias for clean catalog display
+  const practices = TECHNIQUES.filter((t) => t.id !== 'coherent');
 
   return (
     <View
@@ -36,7 +36,7 @@ export default function BreatheTabScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingHorizontal: 20,
-          paddingTop: 14,
+          paddingTop: 16,
           paddingBottom: insets.bottom + 80,
         }}>
         {/* Practice Cards */}
@@ -44,7 +44,7 @@ export default function BreatheTabScreen() {
           <PracticeRow
             key={technique.id}
             title={technique.name}
-            durationText={`${technique.estimatedMinutes} min`}
+            tag={technique.category}
             icon={technique.icon}
             badgeColor={technique.badgeColor}
             onPress={() => {

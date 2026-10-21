@@ -10,22 +10,26 @@ export type BotanicalGlyphProps = {
 };
 
 /**
- * Botanical & Mindfulness line icons — gentle, organic, high-legibility strokes:
- * - leaf: botanical stem with calming teardrop leaf
- * - box: soft rounded square with balanced rhythm dots
- * - waves: gentle rhythmic breathing ripples
- * - wind: serene breeze airflow streams
- * - lotus: delicate blossoming sacred lotus petals
- * - scan: seated meditating figure / body contour
- * - heart: soft compassionate open heart outline
- * - flower: 8-petal blooming open awareness
- * - moon: peaceful crescent moon
- * - channels: alternate nostril left/right harmony
+ * Pure Zen Glyphs — Kanso (Simplicity) & Shibui (Understated Elegance)
+ *
+ * Each glyph is reduced to its bare, poetic essence:
+ * 1 to 3 elements max, graceful 1.8 stroke, zero visual noise.
+ *
+ * - leaf: A single continuous willow leaf with gentle spine (Calm · Relax)
+ * - box: Clean rounded square with centered stillness point (Box · Focus)
+ * - moon: Pure nocturnal crescent moon (4-7-8 · Sleep)
+ * - wind: Two serene, flowing horizontal breath waves (Slow · Reset)
+ * - channels: Two mirrored flowing streams with equilibrium dot (Alternate Nostril · Balance)
+ * - lotus: 3 serene blooming petals (Silent Meditation · Silence)
+ * - scan: Minimal seated meditating figure (Body Scan · Relax)
+ * - heart: Soft continuous heart outline (Loving Kindness · Kindness)
+ * - flower: 4-directional blooming cross mandala (Open Awareness · Presence)
+ * - focus: Single calm outer ring with center focus anchor (Focus)
  */
 export function BotanicalGlyph({ icon, color = '#4E7158', size = 28 }: BotanicalGlyphProps) {
   const stroke = {
     stroke: color,
-    strokeWidth: 2.2,
+    strokeWidth: 1.8,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
     fill: 'none',
@@ -33,115 +37,102 @@ export function BotanicalGlyph({ icon, color = '#4E7158', size = 28 }: Botanical
 
   return (
     <Svg width={size} height={size} viewBox="0 0 36 36">
+      {/* ── 1. Leaf: Calm Breathing (Relax) ── */}
       {icon === 'leaf' && (
         <>
-          {/* Main Leaf Contour */}
           <Path
-            d="M8 28c0-10 7-18 19-20 1 12-7 19-19 20Z"
+            d="M9 27c0-10 8-18 18-18-1 10-8 18-18 18Z"
             {...stroke}
           />
-          {/* Gentle Central Vein */}
-          <Path d="M12 24c4-5 9-9 15-16" {...stroke} strokeWidth={1.8} />
-          <Path d="M16 19c2.5-1 5-1 7-2" {...stroke} strokeWidth={1.4} opacity={0.7} />
+          <Path d="M10 26c5-5 9-9 16-16" {...stroke} strokeWidth={1.4} opacity={0.6} />
         </>
       )}
 
+      {/* ── 2. Box: Box Breathing (Focus) ── */}
       {icon === 'box' && (
-        <>
-          <Rect x={7} y={7} width={22} height={22} rx={6} {...stroke} />
-          <Circle cx={18} cy={7} r={1.5} fill={color} />
-          <Circle cx={29} cy={18} r={1.5} fill={color} />
-          <Circle cx={18} cy={29} r={1.5} fill={color} />
-          <Circle cx={7} cy={18} r={1.5} fill={color} />
-        </>
+        <Rect x={8} y={8} width={20} height={20} rx={5.5} {...stroke} />
       )}
 
-      {icon === 'waves' && (
-        <>
-          <Path d="M6 14c3-3 6-3 9 0s6 3 9 0 6-3 9 0" {...stroke} />
-          <Path d="M6 22c3-3 6-3 9 0s6 3 9 0 6-3 9 0" {...stroke} />
-        </>
-      )}
-
-      {icon === 'wind' && (
-        <>
-          {/* Airflow 1 */}
-          <Path d="M5 13h17a4 4 0 1 0-4-4" {...stroke} />
-          {/* Airflow 2 */}
-          <Path d="M7 19h20a3.5 3.5 0 1 0-3.5-3.5" {...stroke} />
-          {/* Airflow 3 */}
-          <Path d="M9 25h13a3 3 0 1 1-3 3" {...stroke} />
-        </>
-      )}
-
-      {icon === 'lotus' && (
-        <>
-          {/* Central Petal */}
-          <Path d="M18 6c-3 6-3 14 0 19 3-5 3-13 0-19Z" {...stroke} />
-          {/* Left Petal */}
-          <Path d="M16 23c-6-1-10-6-10-12 5 2 9 6 10 12Z" {...stroke} />
-          {/* Right Petal */}
-          <Path d="M20 23c6-1 10-6 10-12-5 2-9 6-10 12Z" {...stroke} />
-          {/* Gentle water/base arc */}
-          <Path d="M10 27c5 2 11 2 16 0" {...stroke} strokeWidth={1.8} />
-        </>
-      )}
-
-      {icon === 'scan' && (
-        <>
-          {/* Head */}
-          <Circle cx={18} cy={9} r={4} {...stroke} />
-          {/* Torso & Shoulders in lotus pose */}
-          <Path d="M12 27c1-6 3-10 6-10s5 4 6 10" {...stroke} />
-          {/* Crossed legs / Base */}
-          <Path d="M7 27c3-2 8-2 11-1 3-1 8-1 11 1-2 2-7 2-11 2s-9 0-11-2Z" {...stroke} />
-        </>
-      )}
-
-      {icon === 'heart' && (
+      {/* ── 3. Moon: 4 - 7 - 8 (Sleep) ── */}
+      {icon === 'moon' && (
         <Path
-          d="M18 30S6 22 6 13a6.5 6.5 0 0 1 12-3.5A6.5 6.5 0 0 1 30 13c0 9-12 17-12 17Z"
+          d="M21 7.5a10.5 10.5 0 1 0 4.5 19 11 11 0 0 1-4.5-19Z"
           {...stroke}
         />
       )}
 
-      {icon === 'flower' && (
+      {/* ── 4. Wind / Ripple: Slow Breathing (Reset) ── */}
+      {icon === 'wind' && (
         <>
-          <Circle cx={18} cy={18} r={3} fill={color} />
-          {/* 8 radiating delicate petals */}
-          <Path d="M18 7v4M18 25v4M7 18h4M25 18h4" {...stroke} />
-          <Path d="M10 10l3 3M23 23l3 3M10 26l3-3M23 13l3-3" {...stroke} strokeWidth={1.8} />
+          <Path d="M7 14c3.5-2.5 7-2.5 11 0s7.5 2.5 11 0" {...stroke} />
+          <Path d="M7 22c3.5-2.5 7-2.5 11 0s7.5 2.5 11 0" {...stroke} opacity={0.65} />
         </>
       )}
 
-      {icon === 'breath' && (
-        <>
-          <Circle cx={18} cy={18} r={12} {...stroke} opacity={0.35} />
-          <Circle cx={18} cy={18} r={7} {...stroke} opacity={0.75} />
-          <Circle cx={18} cy={18} r={2.5} fill={color} />
-        </>
-      )}
-
-      {icon === 'moon' && (
-        <>
-          <Path d="M23 7a11 11 0 1 0 6 19 12 12 0 0 1-6-19Z" {...stroke} />
-          <Circle cx={14} cy={13} r={1} fill={color} opacity={0.7} />
-        </>
-      )}
-
+      {/* ── 5. Channels: Alternate Nostril (Balance) ── */}
       {icon === 'channels' && (
         <>
-          <Path d="M11 7c-4 6-4 16 0 22" {...stroke} />
-          <Path d="M25 7c4 6 4 16 0 22" {...stroke} />
+          <Path d="M12 8c-4 5.5-4 14.5 0 20" {...stroke} />
+          <Path d="M24 8c4 5.5 4 14.5 0 20" {...stroke} />
           <Circle cx={18} cy={18} r={2} fill={color} />
         </>
       )}
 
+      {/* ── Waves: Gentle breath flow ── */}
+      {icon === 'waves' && (
+        <>
+          <Path d="M7 15c3-2.5 6-2.5 9 0s6 2.5 9 0" {...stroke} />
+          <Path d="M7 21c3-2.5 6-2.5 9 0s6 2.5 9 0" {...stroke} opacity={0.65} />
+        </>
+      )}
+
+      {/* ── Lotus: Sacred stillness ── */}
+      {icon === 'lotus' && (
+        <>
+          <Path d="M18 8c-3 5-3 12 0 16 3-4 3-11 0-16Z" {...stroke} />
+          <Path d="M15.5 21c-5-1-8-5-8-10 4 1 7 5 8 10Z" {...stroke} />
+          <Path d="M20.5 21c5-1 8-5 8-10-4 1-7 5-8 10Z" {...stroke} />
+        </>
+      )}
+
+      {/* ── Scan: Seated meditative posture ── */}
+      {icon === 'scan' && (
+        <>
+          <Circle cx={18} cy={10} r={3.5} {...stroke} />
+          <Path d="M12 26c1-5 3-8 6-8s5 3 6 8" {...stroke} />
+          <Path d="M9 26h18" {...stroke} />
+        </>
+      )}
+
+      {/* ── Heart: Loving kindness ── */}
+      {icon === 'heart' && (
+        <Path
+          d="M18 28S8 21 8 14a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 7-10 14-10 14Z"
+          {...stroke}
+        />
+      )}
+
+      {/* ── Flower: Open awareness ── */}
+      {icon === 'flower' && (
+        <>
+          <Circle cx={18} cy={18} r={2.5} fill={color} />
+          <Path d="M18 8v4M18 24v4M8 18h4M24 18h4" {...stroke} />
+        </>
+      )}
+
+      {/* ── Focus: Concentric steady rings ── */}
       {icon === 'focus' && (
         <>
-          <Circle cx={18} cy={18} r={12} {...stroke} opacity={0.4} />
-          <Circle cx={18} cy={18} r={7} {...stroke} opacity={0.7} />
-          <Circle cx={18} cy={18} r={2.5} fill={color} />
+          <Circle cx={18} cy={18} r={10} {...stroke} />
+          <Circle cx={18} cy={18} r={2} fill={color} />
+        </>
+      )}
+
+      {/* ── Breath: Physiological Sigh (Double-breath expansion) ── */}
+      {icon === 'breath' && (
+        <>
+          <Path d="M12 24c2-6.5 4-10 6-10s4 3.5 6 10" {...stroke} />
+          <Path d="M7 26c3.5-10.5 7-15 11-15s7.5 4.5 11 15" {...stroke} opacity={0.6} />
         </>
       )}
     </Svg>

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BotanicalGlyph } from '@/components/icons/botanical-glyphs';
 import { BackArrowIcon } from '@/components/icons/ui-icons';
-import { Badge } from '@/components/ui/badge';
+import { Badge, getBadgeFg } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { InfoCard } from '@/components/ui/info-card';
@@ -62,7 +62,7 @@ export default function MeditateDetailScreen() {
         {/* Centered Botanical Emblem */}
         <View className="items-center mt-2 mb-4">
           <Badge color={meditation.badgeColor} size={68}>
-            <BotanicalGlyph icon={meditation.icon} color="#B36D48" size={36} />
+            <BotanicalGlyph icon={meditation.icon} color={getBadgeFg(meditation.badgeColor)} size={36} />
           </Badge>
         </View>
 

@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BotanicalGlyph } from "@/components/icons/botanical-glyphs";
 import { BackArrowIcon } from "@/components/icons/ui-icons";
-import { Badge } from "@/components/ui/badge";
+import { Badge, getBadgeFg } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ZenSwitch } from "@/components/ui/zen-switch";
@@ -26,6 +26,7 @@ export default function BreatheDetailScreen() {
   const haptics = useHaptics();
 
   const technique = getTechnique(id) ?? TECHNIQUES[0];
+  const iconColor = getBadgeFg(technique.badgeColor);
 
   // Core configurations
   const [selectedCycles, setSelectedCycles] = useState<number>(
@@ -84,7 +85,7 @@ export default function BreatheDetailScreen() {
         {/* ── 1. Hero Emblem ─────────────────────────────────── */}
         <View className="items-center mt-1 mb-2">
           <Badge color={technique.badgeColor} size={56}>
-            <BotanicalGlyph icon={technique.icon} color="#4E7158" size={30} />
+            <BotanicalGlyph icon={technique.icon} color={iconColor} size={30} />
           </Badge>
         </View>
 
@@ -222,9 +223,7 @@ export default function BreatheDetailScreen() {
             <View className="flex-row items-start gap-2.5">
               <View className="w-1.5 h-1.5 rounded-full bg-zen-sage shrink-0 ml-1 mt-1.5" />
               <Text className="text-zen-charcoal text-xs flex-1 leading-4">
-                <Text className="font-semibold text-zen-sage">
-                  Best for:{" "}
-                </Text>
+                <Text className="font-semibold text-zen-sage">Best for: </Text>
                 {technique.bestFor}
               </Text>
             </View>

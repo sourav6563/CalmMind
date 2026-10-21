@@ -37,9 +37,19 @@ export function ConcentricBreather({
   const holdPulse = useSharedValue(1);
   const textOpacity = useSharedValue(1);
 
-  // Gentle guidance hint for intuitive focus
+  // Gentle guidance hint for intuitive focus — seamless Zen integration
   const subCue = isHold
     ? 'Rest in stillness'
+    : phaseLabel.toLowerCase().includes('inhale +')
+    ? 'Top off your breath'
+    : cue
+    ? cue === 'left'
+      ? scaleTarget > 1.05
+        ? 'Left nostril · breathe in'
+        : 'Left nostril · release'
+      : scaleTarget > 1.05
+      ? 'Right nostril · breathe in'
+      : 'Right nostril · release'
     : scaleTarget > 1.05
     ? 'Breathe in slowly'
     : 'Release gently';
@@ -90,9 +100,9 @@ export function ConcentricBreather({
     } else {
       holdPulse.value = withTiming(1, { duration: 250 });
 
-      // Balanced respiratory expansion: Inhale expands gently to 1.18; Exhale returns to 1.0
+      // Balanced respiratory expansion: dynamically follows scaleTarget (e.g. 1.12 -> 1.18 for Physiological Sigh)
       const isExhale = scaleTarget < 1.05;
-      const targetScaleValue = isExhale ? 1.0 : 1.18;
+      const targetScaleValue = isExhale ? 1.0 : scaleTarget;
 
       // Inhale expands with gentle swell; Exhale relaxes with smooth release
       const easing = isExhale
@@ -176,45 +186,35 @@ export function ConcentricBreather({
               alignItems: 'center',
               justifyContent: 'center',
               width: '100%',
+              paddingHorizontal: 8,
             },
             animatedTextStyle,
           ]}>
-          {/* Optional Nostril Cue Slot (Fixed Height: Zero Shifting) */}
-          <View style={{ height: 20, justifyContent: 'center', alignItems: 'center' }}>
-            {cue ? (
-              <View className="px-2.5 py-0.5 rounded-full bg-zen-sage/15 border border-zen-sage/20">
-                <Text className="text-zen-sage text-[10px] font-semibold tracking-wider uppercase">
-                  {cue === 'left' ? '👈 Left Side' : 'Right Side 👉'}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          {/* Primary Phase Label (Fixed Height Container: Zero Shifting) */}
-          <View style={{ height: 32, justifyContent: 'center', alignItems: 'center' }}>
+          {/* Primary Phase Label (Centered, Generous Negative Space) */}
+          <View style={{ height: 34, justifyContent: 'center', alignItems: 'center' }}>
             <Text
               className="text-zen-charcoal font-semibold text-center tracking-tight"
               style={{
                 fontFamily: 'serif',
-                fontSize: 22,
+                fontSize: 24,
                 color: '#222522',
               }}>
               {currentLabel}
             </Text>
           </View>
 
-          {/* Sub-cue guiding text (Fixed Height Container: Zero Shifting) */}
-          <View style={{ height: 18, justifyContent: 'center', alignItems: 'center', marginTop: 2 }}>
+          {/* Sub-cue guiding text (Clear, intuitive focus hint) */}
+          <View style={{ height: 20, justifyContent: 'center', alignItems: 'center', marginTop: 3 }}>
             <Text
-              className="text-zen-muted text-[11px] font-normal text-center"
+              className="text-zen-muted text-xs font-normal text-center"
               style={{ color: '#657267' }}>
               {currentSubCue}
             </Text>
           </View>
 
-          {/* Countdown timer badge (Fixed Placement) */}
-          <View style={{ height: 26, justifyContent: 'center', alignItems: 'center', marginTop: 4 }}>
-            <View className="px-2.5 py-0.5 rounded-full bg-zen-sage/10 border border-zen-sage/20 items-center justify-center">
+          {/* Countdown timer badge (Delicate Zen Sage Capsule) */}
+          <View style={{ height: 26, justifyContent: 'center', alignItems: 'center', marginTop: 6 }}>
+            <View className="px-3 py-0.5 rounded-full bg-zen-sage/10 border border-zen-sage/20 items-center justify-center">
               <Text
                 className="text-zen-sage text-[11px] font-semibold"
                 style={{ color: '#4E7158' }}>

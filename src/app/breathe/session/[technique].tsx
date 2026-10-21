@@ -18,7 +18,7 @@ import { BotanicalGlyph } from "@/components/icons/botanical-glyphs";
 import { CloseIcon } from "@/components/icons/ui-icons";
 import { ConcentricBreather } from "@/components/session/concentric-breather";
 import { SessionScrubber } from "@/components/session/session-scrubber";
-import { Badge } from "@/components/ui/badge";
+import { Badge, getBadgeFg } from "@/components/ui/badge";
 import { getTechnique, TECHNIQUES } from "@/constants/techniques";
 import { useBreathPhase } from "@/hooks/use-breath-phase";
 import { useHaptics } from "@/hooks/use-haptics";
@@ -26,10 +26,10 @@ import { saveRecentSession } from "@/utils/recent-sessions";
 import {
   modulateZenBreathscapePhase,
   pauseZenBreathscape,
+  prepareZenBreathscape,
   releaseZenBreathscape,
   resumeZenBreathscape,
   setZenBreathscapeMuted,
-  slowDownZenBreathscape,
   startZenBreathscape,
   stopZenBreathscapeImmediately,
 } from "@/utils/zen-chime";
@@ -83,7 +83,6 @@ export default function ActiveBreatheSessionScreen() {
 
   const isPrepping = prepCount > 0;
   const hasStartedBreathscapeRef = useRef(false);
-  const hasTriggeredFinalSlowDownRef = useRef(false);
   const lastModulatedPhaseRef = useRef<{ cycle: number; phaseIndex: number }>({
     cycle: -1,
     phaseIndex: -1,
@@ -95,6 +94,7 @@ export default function ActiveBreatheSessionScreen() {
 
   useEffect(() => {
     void saveRecentSession(technique.id, "breathe");
+    prepareZenBreathscape();
     return () => {
       stopZenBreathscapeImmediately();
       releaseZenBreathscape();
@@ -118,10 +118,12 @@ export default function ActiveBreatheSessionScreen() {
     }
   }, [isPrepping, isPaused, isCompleted, isSoundMuted, technique.phases]);
 
-  // Sync mute state immediately with ambient engine
+  // Sync mute state with ambient engine (only after prep countdown concludes)
   useEffect(() => {
-    setZenBreathscapeMuted(isSoundMuted);
-  }, [isSoundMuted]);
+    if (!isPrepping) {
+      setZenBreathscapeMuted(isSoundMuted);
+    }
+  }, [isSoundMuted, isPrepping]);
 
   // Continuous 3s expansive swell on the circular disk (single smooth breath)
   useEffect(() => {
@@ -173,39 +175,17 @@ export default function ActiveBreatheSessionScreen() {
     cycles: targetCycles,
     onCycleEnd: () => {},
     onEnd: () => {
-      // Gently dissolve remaining sound over 3.5 seconds as practice concludes
-      slowDownZenBreathscape(3500);
+      // Gentle somatic completion feedback
+      haptics.done();
+      // Session has concluded on its final exhale; ensure audio is completely stopped
+      stopZenBreathscapeImmediately();
       setIsCompleted(true);
     },
   });
 
-  // Detect when practice enters the final breath phase of the final cycle (end time)
-  const isFinalPhaseOfSession =
-    !isPrepping &&
-    targetCycles > 0 &&
-    phaseState.cycle === targetCycles &&
-    phaseState.phaseIndex === technique.phases.length - 1;
-
-  // When end time comes in (final breath phase begins), start progressive audio slow-down
+  // Dynamic breath volume modulation (organic swell on Inhale, tranquil Hold, soft Exhale)
   useEffect(() => {
-    if (
-      isFinalPhaseOfSession &&
-      !hasTriggeredFinalSlowDownRef.current &&
-      !isPaused &&
-      !isCompleted
-    ) {
-      hasTriggeredFinalSlowDownRef.current = true;
-      const finalPhaseDurationMs = Math.max(
-        3500,
-        technique.phases[technique.phases.length - 1].seconds * 1000
-      );
-      slowDownZenBreathscape(finalPhaseDurationMs);
-    }
-  }, [isFinalPhaseOfSession, isPaused, isCompleted, technique.phases]);
-
-  // Dynamic breath volume modulation (Option A: organic swell on Inhale, tranquil Hold, soft Exhale)
-  useEffect(() => {
-    if (isPrepping || isPaused || isCompleted || isFinalPhaseOfSession) return;
+    if (isPrepping || isPaused || isCompleted) return;
 
     // Guard: only modulate when the phase or cycle actually changes
     if (
@@ -218,6 +198,9 @@ export default function ActiveBreatheSessionScreen() {
       cycle: phaseState.cycle,
       phaseIndex: phaseState.phaseIndex,
     };
+
+    // Gentle tactile feedback on each breath phase transition
+    haptics.tick();
 
     const currentPhase = technique.phases[phaseState.phaseIndex];
     if (!currentPhase) return;
@@ -241,38 +224,30 @@ export default function ActiveBreatheSessionScreen() {
     isPrepping,
     isPaused,
     isCompleted,
-    isFinalPhaseOfSession,
     phaseState.phaseIndex,
     phaseState.cycle,
     technique.phases,
+    haptics,
   ]);
 
-  // Pause / resume ambient soundscape with session controls
+  // Pause / resume ambient soundscape with session controls (only on pause state transition)
+  const prevPausedRef = useRef(isPaused);
   useEffect(() => {
     if (isPrepping || isCompleted) return;
+    if (prevPausedRef.current === isPaused) return;
+    prevPausedRef.current = isPaused;
+
     if (isPaused) {
       pauseZenBreathscape();
     } else {
-      if (isFinalPhaseOfSession && hasTriggeredFinalSlowDownRef.current) {
-        // Resume slow-down across remaining seconds of the final phase
-        const remainMs = Math.max(800, phaseState.secondsLeft * 1000);
-        slowDownZenBreathscape(remainMs);
-      } else {
-        resumeZenBreathscape();
-      }
+      resumeZenBreathscape();
     }
-  }, [
-    isPaused,
-    isPrepping,
-    isCompleted,
-    isFinalPhaseOfSession,
-    phaseState.secondsLeft,
-  ]);
+  }, [isPaused, isPrepping, isCompleted]);
 
-  // When session completes, smoothly and progressively dissolve audio to silence over 3.5s
+  // When session completes, guarantee sound is fully stopped
   useEffect(() => {
     if (isCompleted) {
-      slowDownZenBreathscape(3500);
+      stopZenBreathscapeImmediately();
     }
   }, [isCompleted]);
 
@@ -573,8 +548,14 @@ export default function ActiveBreatheSessionScreen() {
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
         >
           <View className="w-full max-w-sm bg-zen-cream rounded-3xl p-6 items-center border border-zen-border shadow-2xl">
-            <View className="w-12 h-12 rounded-full bg-zen-sage/10 items-center justify-center mb-3">
-              <BotanicalGlyph icon="leaf" color="#4E7158" size={24} />
+            <View className="mb-3">
+              <Badge color={technique.badgeColor} size={48}>
+                <BotanicalGlyph
+                  icon={technique.icon}
+                  color={getBadgeFg(technique.badgeColor)}
+                  size={24}
+                />
+              </Badge>
             </View>
 
             <Text
@@ -629,7 +610,7 @@ export default function ActiveBreatheSessionScreen() {
               <Badge color={technique.badgeColor} size={64}>
                 <BotanicalGlyph
                   icon={technique.icon}
-                  color="#4E7158"
+                  color={getBadgeFg(technique.badgeColor)}
                   size={32}
                 />
               </Badge>

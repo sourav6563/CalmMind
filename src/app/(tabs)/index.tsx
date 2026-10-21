@@ -126,7 +126,7 @@ export default function HomeScreen() {
         </View>
 
         {/* ── 2. Hero: Recent / Daily Starter Practice Card ───────── */}
-        <View className="px-5 -mt-8">
+        <View className="px-5 -mt-8" style={{ zIndex: 10 }}>
           <RecentPracticeCard
             recent={recent}
             isNewUser={isNewUser}

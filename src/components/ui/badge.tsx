@@ -13,6 +13,7 @@ const badgeVariants = cva('items-center justify-center rounded-full', {
       lavender: 'bg-zen-badge-lavender',
       peach: 'bg-zen-badge-peach',
       blush: 'bg-zen-badge-blush',
+      amber: 'bg-zen-badge-peach',
     },
     size: {
       default: 'h-12 w-12',
@@ -26,7 +27,7 @@ const badgeVariants = cva('items-center justify-center rounded-full', {
   },
 });
 
-export type BadgeColor = 'sage' | 'cyan' | 'blue' | 'lavender' | 'peach' | 'blush';
+export type BadgeColor = 'sage' | 'cyan' | 'blue' | 'lavender' | 'peach' | 'blush' | 'amber';
 
 const COLOR_MAP: Record<BadgeColor, { bg: string; fg: string }> = {
   sage: { bg: '#E4ECE5', fg: '#4E7158' },
@@ -34,7 +35,8 @@ const COLOR_MAP: Record<BadgeColor, { bg: string; fg: string }> = {
   blue: { bg: '#E2EBF5', fg: '#42709E' },
   lavender: { bg: '#EFE7F6', fg: '#76569B' },
   peach: { bg: '#F9EBE0', fg: '#B36D48' },
-  blush: { bg: '#FCE6E6', fg: '#BA4C52' },
+  blush: { bg: '#F8EAEA', fg: '#9E585E' },
+  amber: { bg: '#F6EFE3', fg: '#8C6538' },
 };
 
 export type BadgeProps = ViewProps &
@@ -81,4 +83,8 @@ export function Badge({
 
 export function getBadgeFg(color: BadgeColor): string {
   return COLOR_MAP[color]?.fg ?? '#4E7158';
+}
+
+export function getBadgeBg(color: BadgeColor): string {
+  return COLOR_MAP[color]?.bg ?? '#E4ECE5';
 }

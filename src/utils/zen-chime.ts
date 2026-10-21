@@ -1,30 +1,32 @@
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 
 /**
- * Relaxing Background Sound Engine (Native Android)
+ * Relaxing Background Sound Engine (Native Android & iOS)
  * Exclusively plays the user's relax-sound-4.mp3 during breath techniques
- * with dynamic breath swell (Option A: subtle +1.6 dB inhale swell, tranquil hold, -1.9 dB exhale release),
- * seamless loop, and synchronized end-time slow-down.
+ * with organic breath swell (slow, quiet 0.18 trough -> gradual rich 0.70 inhale peak -> tranquil hold -> slow exhale release),
+ * absolute silence during preparation countdown, and seamless loop.
  */
 
 const RELAX_SOUND_ASSET = require('@/assets/sounds/relax-sound-4.mp3');
 
-// Calibrated volume levels for organic breath wave (total dynamic range ~10.6 dB)
-// Provides clear, rich breath guidance while keeping start and end ultra-gentle
+// Calibrated volume levels for deep, organic breath wave (~11.8 dB dynamic depth)
+// Inhale gradually swells to rich 0.70; exhale peacefully slows down to tranquil 0.18
 export const ZEN_AUDIO_LEVELS = {
-  SOOTHING_BASELINE: 0.40,
-  INHALE_PEAK: 0.75,      // Full, warm swell (+10.6 dB) - audible and serene
-  EXHALE_TROUGH: 0.22,    // Gentle, soft, peaceful resting floor
-  HOLD_FULL: 0.75,        // Rock-solid sustained plateau at full lung capacity
-  HOLD_EMPTY: 0.22,       // Rock-solid quiet resting bed at empty lung capacity
+  SOOTHING_BASELINE: 0.35,
+  INHALE_PEAK: 0.70,      // Full, rich, resonant breath peak
+  EXHALE_TROUGH: 0.18,    // Soft, peaceful resting floor — gentle quiet release
+  HOLD_FULL: 0.70,        // Rock-solid sustained plateau at full lung capacity
+  HOLD_EMPTY: 0.18,       // Rock-solid quiet resting bed at empty lung capacity
 } as const;
 
 let soundPlayer: AudioPlayer | null = null;
 let isMutedGlobal = false;
 let isAudioConfigured = false;
-let fadeInterval: ReturnType<typeof setInterval> | null = null;
-let currentTargetVolume: number = ZEN_AUDIO_LEVELS.SOOTHING_BASELINE;
+let isSessionActive = false;
 let isSlowDownActive = false;
+let fadeInterval: ReturnType<typeof setInterval> | null = null;
+let currentTargetVolume: number = ZEN_AUDIO_LEVELS.INHALE_PEAK;
+let currentAudioVolume: number = 0;
 
 function clearFade() {
   if (fadeInterval) {
@@ -35,7 +37,7 @@ function clearFade() {
 
 /**
  * Smoothly ramps player volume using gentle raised-cosine curves.
- * Guarantees zero abrupt jumps: slow, peaceful start from 0.00 and slow dissolution at end.
+ * Guarantees zero abrupt jumps: slow, peaceful start and smooth gradual changes.
  */
 function rampVolume(
   player: AudioPlayer,
@@ -55,8 +57,12 @@ function rampVolume(
     mode = modeOrOnComplete;
   }
 
-  if (durationMs <= 0 || Math.abs(fromVolume - toVolume) < 0.004) {
-    player.volume = Math.max(0, Math.min(1, toVolume));
+  const clampedFrom = Math.max(0, Math.min(1, fromVolume));
+  const clampedTo = Math.max(0, Math.min(1, toVolume));
+
+  if (durationMs <= 0 || Math.abs(clampedFrom - clampedTo) < 0.004) {
+    player.volume = clampedTo;
+    currentAudioVolume = clampedTo;
     callback?.();
     return;
   }
@@ -66,39 +72,43 @@ function rampVolume(
   const steps = Math.max(12, Math.floor(durationMs / intervalTime));
   let step = 0;
 
-  player.volume = Math.max(0, Math.min(1, fromVolume));
+  player.volume = clampedFrom;
+  currentAudioVolume = clampedFrom;
 
   fadeInterval = setInterval(() => {
     step++;
     const progress = Math.min(1, step / steps);
     let current: number;
 
-    if (mode === 'slow-in') {
-      // Very slow, soft gentle emergence from complete silence (starts with 0 slope)
+    if (mode === 'inhale') {
+      // Smooth, natural gradual swell up to Inhale peak across full duration
       const curve = 0.5 - 0.5 * Math.cos(Math.PI * progress);
-      current = fromVolume + (toVolume - fromVolume) * curve;
-    } else if (mode === 'slow-out') {
-      // Very slow, peaceful dissolution into complete silence (tapers with 0 slope)
-      const curve = 0.5 + 0.5 * Math.cos(Math.PI * progress);
-      current = toVolume + (fromVolume - toVolume) * curve;
-    } else if (mode === 'inhale') {
-      // Smooth gradual swell up to Inhale peak
-      const curve = 0.5 - 0.5 * Math.cos(Math.PI * progress);
-      current = fromVolume + (toVolume - fromVolume) * curve;
+      current = clampedFrom + (clampedTo - clampedFrom) * curve;
     } else if (mode === 'exhale') {
-      // Smooth gradual decrescendo down to Exhale trough
+      // Smooth gradual decrescendo / slowing down to Exhale trough
       const curve = 0.5 + 0.5 * Math.cos(Math.PI * progress);
-      current = toVolume + (fromVolume - toVolume) * curve;
+      current = clampedTo + (clampedFrom - clampedTo) * curve;
+    } else if (mode === 'slow-out') {
+      // Smooth peaceful dissolution into complete silence
+      const curve = 0.5 + 0.5 * Math.cos(Math.PI * progress);
+      current = clampedTo + (clampedFrom - clampedTo) * curve;
+    } else if (mode === 'slow-in') {
+      // Organic S-curve emergence from silence
+      const curve = 0.5 - 0.5 * Math.cos(Math.PI * progress);
+      current = clampedFrom + (clampedTo - clampedFrom) * curve;
     } else {
       const curve = 0.5 - 0.5 * Math.cos(Math.PI * progress);
-      current = fromVolume + (toVolume - fromVolume) * curve;
+      current = clampedFrom + (clampedTo - clampedFrom) * curve;
     }
 
-    player.volume = Math.max(0, Math.min(1, current));
+    const clampedCurrent = Math.max(0, Math.min(1, current));
+    player.volume = clampedCurrent;
+    currentAudioVolume = clampedCurrent;
 
     if (step >= steps) {
       clearFade();
-      player.volume = Math.max(0, Math.min(1, toVolume));
+      player.volume = clampedTo;
+      currentAudioVolume = clampedTo;
       callback?.();
     }
   }, intervalTime);
@@ -118,8 +128,54 @@ async function configureAudioMode() {
 }
 
 /**
- * Starts the relaxing background sound SLOWLY and GENTLY from absolute 0.00 silence.
- * Emerge like morning mist without any sudden loud entrance.
+ * Pre-warms the audio mode during the preparation countdown.
+ * Strictly guarantees ZERO sound playback during the 3-second countdown.
+ */
+export function prepareZenBreathscape() {
+  try {
+    void configureAudioMode();
+    isSessionActive = false;
+    isSlowDownActive = false;
+    currentAudioVolume = 0;
+    clearFade();
+    if (soundPlayer) {
+      soundPlayer.volume = 0;
+      soundPlayer.pause();
+    }
+  } catch {
+    // Graceful fallback
+  }
+}
+
+let statusSubscription: { remove: () => void } | null = null;
+
+function setupStatusListener(player: AudioPlayer) {
+  if (statusSubscription) return;
+  try {
+    statusSubscription = player.addListener('playbackStatusUpdate', (status) => {
+      if (!isSessionActive || isSlowDownActive) return;
+
+      // Non-intrusive safety net: if playback finished or stalled while session is active
+      if (
+        status.didJustFinish ||
+        (!status.playing && isSessionActive && !isMutedGlobal && !isSlowDownActive)
+      ) {
+        try {
+          player.seekTo(0);
+          player.play();
+        } catch {
+          // ignore
+        }
+      }
+    });
+  } catch {
+    // Graceful fallback if addListener is unavailable
+  }
+}
+
+/**
+ * Starts the relaxing background sound slowly and gently from absolute 0.00 silence
+ * when the first inhale begins (after preparation countdown concludes).
  */
 export function startZenBreathscape(options?: {
   isMuted?: boolean;
@@ -127,28 +183,32 @@ export function startZenBreathscape(options?: {
 }) {
   try {
     void configureAudioMode();
+    isSessionActive = true;
     isMutedGlobal = !!options?.isMuted;
     isSlowDownActive = false;
     currentTargetVolume = ZEN_AUDIO_LEVELS.INHALE_PEAK;
 
     if (!soundPlayer) {
       soundPlayer = createAudioPlayer(RELAX_SOUND_ASSET);
-      soundPlayer.loop = true;
     }
+    soundPlayer.loop = true;
+    setupStatusListener(soundPlayer);
 
     clearFade();
 
     if (isMutedGlobal) {
       soundPlayer.volume = 0;
+      currentAudioVolume = 0;
     } else {
       // Guaranteed to start at absolute 0.00 volume (complete silence)
       soundPlayer.volume = 0;
-      void soundPlayer.seekTo(0);
+      currentAudioVolume = 0;
+      soundPlayer.seekTo(0);
       soundPlayer.play();
 
-      // Slow, gradual fade-in across the full duration of the first inhale (min 3.5s)
+      // Slow, gradual fade-in across the full duration of the first inhale
       const introDurationMs = Math.max(
-        3200,
+        2500,
         (options?.firstPhaseSeconds ?? 4) * 1000
       );
       rampVolume(
@@ -156,7 +216,7 @@ export function startZenBreathscape(options?: {
         0,
         ZEN_AUDIO_LEVELS.INHALE_PEAK,
         introDurationMs,
-        'slow-in'
+        'inhale'
       );
     }
   } catch {
@@ -171,21 +231,30 @@ export type BreathModulationOptions = {
 };
 
 /**
- * Dynamically modulates ambient volume to mirror the breath (Option A):
- * - Inhale: powerful yet soothing swell up to 0.85 (+12.6 dB)
- * - Hold: rock-solid sustained plateau with ZERO drifting
- * - Exhale: soft, peaceful decrescendo down to 0.20
+ * Dynamically modulates ambient volume to mirror the breath:
+ * - Inhale: gradual, organic swell from trough up to 0.70 peak
+ * - Hold: rock-solid sustained plateau without any drifting
+ * - Exhale: smooth gradual decrescendo slowing down to 0.18 trough
  */
 export function modulateZenBreathscapePhase({
   phaseLabel,
   durationSeconds,
   isHoldAfterExhale = false,
 }: BreathModulationOptions) {
-  if (isSlowDownActive || isMutedGlobal || !soundPlayer) {
+  if (!isSessionActive || isSlowDownActive || isMutedGlobal || !soundPlayer) {
     return;
   }
 
-  const durationMs = Math.max(600, durationSeconds * 1000);
+  // Ensure player is actively playing (auto-resumes if track was interrupted or reached end)
+  if (!soundPlayer.playing && !isMutedGlobal) {
+    try {
+      soundPlayer.play();
+    } catch {
+      // ignore
+    }
+  }
+
+  const durationMs = Math.max(500, durationSeconds * 1000);
   const normalized = phaseLabel.toLowerCase();
 
   if (normalized.includes('hold')) {
@@ -194,8 +263,14 @@ export function modulateZenBreathscapePhase({
       ? ZEN_AUDIO_LEVELS.HOLD_EMPTY
       : ZEN_AUDIO_LEVELS.HOLD_FULL;
     currentTargetVolume = holdTarget;
-    clearFade();
-    soundPlayer.volume = holdTarget;
+    // Gentle 150ms ease to target to eliminate any click/step
+    rampVolume(
+      soundPlayer,
+      currentAudioVolume,
+      holdTarget,
+      150,
+      'smooth'
+    );
     return;
   }
 
@@ -203,7 +278,7 @@ export function modulateZenBreathscapePhase({
     currentTargetVolume = ZEN_AUDIO_LEVELS.INHALE_PEAK;
     rampVolume(
       soundPlayer,
-      soundPlayer.volume,
+      currentAudioVolume,
       ZEN_AUDIO_LEVELS.INHALE_PEAK,
       durationMs,
       'inhale'
@@ -212,7 +287,7 @@ export function modulateZenBreathscapePhase({
     currentTargetVolume = ZEN_AUDIO_LEVELS.EXHALE_TROUGH;
     rampVolume(
       soundPlayer,
-      soundPlayer.volume,
+      currentAudioVolume,
       ZEN_AUDIO_LEVELS.EXHALE_TROUGH,
       durationMs,
       'exhale'
@@ -221,12 +296,12 @@ export function modulateZenBreathscapePhase({
 }
 
 /**
- * Pauses background sound with a soft 350ms fade-out.
+ * Pauses background sound with a soft 300ms fade-out.
  */
 export function pauseZenBreathscape() {
   try {
-    if (soundPlayer) {
-      rampVolume(soundPlayer, soundPlayer.volume, 0, 350, 'slow-out', () => {
+    if (soundPlayer && isSessionActive) {
+      rampVolume(soundPlayer, currentAudioVolume, 0, 300, 'slow-out', () => {
         soundPlayer?.pause();
       });
     }
@@ -236,13 +311,13 @@ export function pauseZenBreathscape() {
 }
 
 /**
- * Resumes background sound with a soft 1.2-second fade back to the current phase target.
+ * Resumes background sound with a soft 1.0-second fade back to the current phase target.
  */
 export function resumeZenBreathscape() {
   try {
-    if (soundPlayer && !isMutedGlobal) {
+    if (soundPlayer && isSessionActive && !isMutedGlobal) {
       soundPlayer.play();
-      rampVolume(soundPlayer, soundPlayer.volume, currentTargetVolume, 1200, 'slow-in');
+      rampVolume(soundPlayer, currentAudioVolume, currentTargetVolume, 1000, 'inhale');
     }
   } catch {
     // Graceful fallback
@@ -255,14 +330,14 @@ export function resumeZenBreathscape() {
 export function setZenBreathscapeMuted(isMuted: boolean) {
   isMutedGlobal = isMuted;
   try {
-    if (soundPlayer) {
+    if (soundPlayer && isSessionActive) {
       if (isMuted) {
-        rampVolume(soundPlayer, soundPlayer.volume, 0, 300, 'slow-out', () => {
+        rampVolume(soundPlayer, currentAudioVolume, 0, 250, 'slow-out', () => {
           soundPlayer?.pause();
         });
       } else {
         soundPlayer.play();
-        rampVolume(soundPlayer, 0, currentTargetVolume, 1200, 'slow-in');
+        rampVolume(soundPlayer, currentAudioVolume, currentTargetVolume, 1000, 'inhale');
       }
     }
   } catch {
@@ -280,11 +355,11 @@ export function slowDownZenBreathscape(
 ) {
   isSlowDownActive = true;
   try {
-    if (soundPlayer && !isMutedGlobal) {
+    if (soundPlayer && isSessionActive && !isMutedGlobal) {
       const dissolveDuration = Math.max(3000, durationMs);
       rampVolume(
         soundPlayer,
-        soundPlayer.volume,
+        currentAudioVolume,
         0,
         dissolveDuration,
         'slow-out',
@@ -312,10 +387,12 @@ export const slowDownAndStopZenBreathscape = slowDownZenBreathscape;
  */
 export function stopZenBreathscapeImmediately() {
   clearFade();
+  isSessionActive = false;
   isSlowDownActive = false;
   try {
     if (soundPlayer) {
       soundPlayer.volume = 0;
+      currentAudioVolume = 0;
       soundPlayer.pause();
     }
   } catch {
@@ -335,10 +412,20 @@ export function playClosingGong() {
  */
 export function releaseZenBreathscape() {
   clearFade();
+  isSessionActive = false;
   isSlowDownActive = false;
+  if (statusSubscription) {
+    try {
+      statusSubscription.remove();
+    } catch {
+      // ignore
+    }
+    statusSubscription = null;
+  }
   if (soundPlayer) {
     try {
       soundPlayer.volume = 0;
+      currentAudioVolume = 0;
       soundPlayer.pause();
       soundPlayer.release();
     } catch {
@@ -353,4 +440,3 @@ export function playBreathWave(_phase?: 'inhale' | 'hold' | 'exhale') {}
 export function playOpeningBell() {}
 export function playZenChime(_type?: string) {}
 export const releaseZenChimes = releaseZenBreathscape;
-
