@@ -1,11 +1,11 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import {
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
-  Volume2,
-  VolumeX,
+    BookOpen,
+    ChevronDown,
+    ChevronUp,
+    Volume2,
+    VolumeX,
 } from "lucide-react-native";
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -19,6 +19,8 @@ import { Card } from "@/components/ui/card";
 import { ZenSwitch } from "@/components/ui/zen-switch";
 import { getTechnique, TECHNIQUES } from "@/constants/techniques";
 import { useHaptics } from "@/hooks/use-haptics";
+import { canNavigate } from "@/utils/navigation-guard";
+import { useBreathePreference } from "@/utils/practice-preferences";
 
 export default function BreatheDetailScreen() {
   const { technique: id } = useLocalSearchParams<{ technique: string }>();
@@ -28,17 +30,25 @@ export default function BreatheDetailScreen() {
   const technique = getTechnique(id) ?? TECHNIQUES[0];
   const iconColor = getBadgeFg(technique.badgeColor);
 
-  // Core configurations
-  const [selectedCycles, setSelectedCycles] = useState<number>(
+  // Remembers user's last selected duration/rounds & sound preference for this technique
+  const {
+    selectedCycles,
+    setCycles: setSelectedCycles,
+    soundEnabled,
+    setSound: setSoundEnabled,
+  } = useBreathePreference(
+    technique.id,
     technique.cyclesDefault,
+    true,
+    technique.cycleOptions,
   );
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [showInstructions, setShowInstructions] = useState<boolean>(false);
 
   // Dynamic timing computation
   const cycleSeconds = technique.phases.reduce((sum, p) => sum + p.seconds, 0);
 
   const handleStart = () => {
+    if (!canNavigate()) return;
     haptics.tick();
     router.push({
       pathname: "/breathe/session/[technique]",
@@ -63,13 +73,14 @@ export default function BreatheDetailScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
+          hitSlop={8}
           onPress={() => {
             haptics.tick();
             router.back();
           }}
-          className="w-10 h-10 rounded-full items-center justify-center -ml-2 active:opacity-60"
+          className="w-11 h-11 rounded-full items-center justify-center -ml-2 active:opacity-60"
         >
-          <BackArrowIcon size={22} color="#222522" />
+          <BackArrowIcon size={18} color="#222522" />
         </Pressable>
         <View className="w-10" />
       </View>
@@ -77,46 +88,58 @@ export default function BreatheDetailScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingHorizontal: 22,
+          paddingHorizontal: 20,
           paddingTop: 4,
-          paddingBottom: insets.bottom + 90,
+          paddingBottom: insets.bottom + 104,
         }}
       >
+        <View className="w-full max-w-lg self-center">
         {/* ── 1. Hero Emblem ─────────────────────────────────── */}
         <View className="items-center mt-1 mb-2">
-          <Badge color={technique.badgeColor} size={56}>
-            <BotanicalGlyph icon={technique.icon} color={iconColor} size={30} />
+          <Badge color={technique.badgeColor} size={50}>
+            <BotanicalGlyph icon={technique.icon} color={iconColor} size={25} />
           </Badge>
         </View>
 
         {/* ── Title & Tagline ────────────────────────────────── */}
         <View className="items-center mb-3">
           <Text
-            className="text-zen-charcoal text-2xl font-semibold text-center tracking-tight"
+            className="text-zen-charcoal text-[22px] leading-[29px] font-semibold text-center tracking-tight"
             style={{ fontFamily: "serif" }}
           >
             {technique.name}
           </Text>
-          <Text className="text-zen-muted text-xs text-center mt-1.5 px-4 leading-4">
+          <Text className="text-zen-muted text-[12.5px] text-center mt-1 px-4 leading-[18px]">
             {technique.tagline}
           </Text>
         </View>
 
         {/* ── 2. Breath Rhythm ───────────────────────────────── */}
-        <View className="items-center mb-3.5">
-          <View className="flex-row items-center bg-white/90 border border-zen-border/70 px-3.5 py-1.5 rounded-full shadow-2xs">
+        <View className="items-center mb-3">
+          <View className="flex-row flex-wrap items-center justify-center max-w-full bg-white/90 border border-zen-border/70 px-3.5 py-1.5 rounded-2xl shadow-2xs">
             {technique.phases.map((phase, idx) => (
               <React.Fragment key={`${phase.label}-${idx}`}>
                 <View className="flex-row items-center gap-1">
-                  <Text className="text-zen-muted text-[11px]">
+                  <Text
+                    maxFontSizeMultiplier={1.2}
+                    className="text-zen-muted text-[11.5px]"
+                  >
                     {phase.label}
                   </Text>
-                  <Text className="text-zen-sage text-[11px] font-semibold">
+                  <Text
+                    maxFontSizeMultiplier={1.2}
+                    className="text-zen-sage text-[11.5px] font-semibold"
+                  >
                     {phase.seconds}s
                   </Text>
                 </View>
                 {idx < technique.phases.length - 1 && (
-                  <Text className="text-zen-muted/30 text-xs mx-1.5">·</Text>
+                  <Text
+                    maxFontSizeMultiplier={1.2}
+                    className="text-zen-muted/30 text-xs mx-1.5"
+                  >
+                    ·
+                  </Text>
                 )}
               </React.Fragment>
             ))}
@@ -125,14 +148,14 @@ export default function BreatheDetailScreen() {
 
         {/* ── 3. Unified Practice Setup & Info Card ──────────── */}
         <Card className="p-3.5 bg-white/95 border-zen-border mb-3 shadow-xs">
-          {/* Rounds Header */}
+          {/* Time Header */}
           <View className="mb-2 px-0.5">
             <Text className="text-zen-charcoal text-[11px] font-semibold uppercase tracking-wider">
-              Rounds
+              Time
             </Text>
           </View>
 
-          {/* 4 Rounds Pills */}
+          {/* 4 Duration Pills (matching Meditate card layout) */}
           <View className="flex-row gap-2 mb-2.5">
             {technique.cycleOptions.map((cycles) => {
               const isSelected = selectedCycles === cycles;
@@ -146,31 +169,37 @@ export default function BreatheDetailScreen() {
                   key={cycles}
                   accessibilityRole="button"
                   accessibilityLabel={
-                    cycles === 0 ? "Open flow" : `${cycles} rounds`
+                    cycles === 0
+                      ? "Open flow"
+                      : `${calcMin} ${calcMin === 1 ? "minute" : "minutes"}`
                   }
                   onPress={() => {
                     haptics.tick();
                     setSelectedCycles(cycles);
                   }}
-                  className={`flex-1 py-1.5 px-1 rounded-xl items-center justify-center border active:scale-95 ${
+                  className={`flex-1 py-1.5 px-1 min-h-[44px] rounded-xl items-center justify-center border active:scale-95 ${
                     isSelected
                       ? "bg-zen-sage border-zen-sage shadow-2xs"
                       : "bg-zen-cream/40 border-zen-border/60"
                   }`}
                 >
                   <Text
-                    className={`text-xs font-semibold ${
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
+                    className={`text-[12.5px] font-semibold leading-4 ${
                       isSelected ? "text-white" : "text-zen-charcoal"
                     }`}
                   >
-                    {cycles === 0 ? "Open" : cycles}
+                    {cycles === 0 ? "Open" : calcMin}
                   </Text>
                   <Text
-                    className={`text-[10px] mt-0.5 ${
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
+                    className={`text-[10.5px] font-medium mt-0.5 leading-3 ${
                       isSelected ? "text-white/80" : "text-zen-muted"
                     }`}
                   >
-                    {cycles === 0 ? "Flow" : `${calcMin}m`}
+                    {cycles === 0 ? "Flow" : "min"}
                   </Text>
                 </Pressable>
               );
@@ -178,51 +207,53 @@ export default function BreatheDetailScreen() {
           </View>
 
           {/* Sound Toggle */}
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: soundEnabled }}
-            accessibilityLabel="Sound"
-            onPress={() => {
-              haptics.tick();
-              setSoundEnabled((prev) => !prev);
-            }}
-            className="flex-row items-center justify-between py-2 px-1 active:opacity-70"
-          >
-            <View className="flex-row items-center gap-2.5 flex-1">
-              <View className="w-7 h-7 rounded-full bg-zen-sage/10 items-center justify-center shrink-0">
-                {soundEnabled ? (
-                  <Volume2 size={14} strokeWidth={1.8} color="#4E7158" />
-                ) : (
-                  <VolumeX size={14} strokeWidth={1.8} color="#9BA098" />
-                )}
+          <View className="pt-1 mt-0.5 border-t border-zen-border/40">
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: soundEnabled }}
+              accessibilityLabel="Sound"
+              onPress={() => {
+                haptics.tick();
+                setSoundEnabled((prev) => !prev);
+              }}
+              className="flex-row items-center justify-between min-h-[44px] py-1.5 px-0.5 active:opacity-70"
+            >
+              <View className="flex-row items-center gap-2.5 flex-1 pr-3">
+                <View className="w-7 h-7 rounded-full bg-zen-sage/10 items-center justify-center shrink-0">
+                  {soundEnabled ? (
+                    <Volume2 size={14} strokeWidth={1.8} color="#4E7158" />
+                  ) : (
+                    <VolumeX size={14} strokeWidth={1.8} color="#9BA098" />
+                  )}
+                </View>
+                <View className="flex-1">
+                  <Text className="text-zen-charcoal text-[12.5px] font-semibold">
+                    Sound
+                  </Text>
+                  <Text className="text-zen-muted text-[11px] mt-0.5 leading-4">
+                    {soundEnabled ? "Calm ambient sound" : "Silent"}
+                  </Text>
+                </View>
               </View>
-              <View className="flex-1">
-                <Text className="text-zen-charcoal text-xs font-medium">
-                  Sound
-                </Text>
-                <Text className="text-zen-muted text-[10px]">
-                  {soundEnabled ? "On" : "Muted"}
-                </Text>
+              <View pointerEvents="none">
+                <ZenSwitch checked={soundEnabled} size="sm" />
               </View>
-            </View>
-            <View pointerEvents="none">
-              <ZenSwitch checked={soundEnabled} size="sm" />
-            </View>
-          </Pressable>
+            </Pressable>
+          </View>
 
           {/* Integrated Purpose & Best For callouts */}
-          <View className="pt-1 px-0.5 gap-2">
+          <View className="pt-2 px-0.5 gap-2 border-t border-zen-border/40 mt-1">
             <View className="flex-row items-start gap-2.5">
               <View className="w-1.5 h-1.5 rounded-full bg-zen-sage shrink-0 ml-1 mt-1.5" />
-              <Text className="text-zen-charcoal text-xs flex-1 leading-4">
-                <Text className="font-semibold text-zen-sage">Purpose: </Text>
+              <Text className="text-zen-charcoal text-xs flex-1 leading-[17px]">
+                <Text className="font-semibold text-zen-sage">Benefit: </Text>
                 {technique.benefit}
               </Text>
             </View>
 
             <View className="flex-row items-start gap-2.5">
               <View className="w-1.5 h-1.5 rounded-full bg-zen-sage shrink-0 ml-1 mt-1.5" />
-              <Text className="text-zen-charcoal text-xs flex-1 leading-4">
+              <Text className="text-zen-charcoal text-xs flex-1 leading-[17px]">
                 <Text className="font-semibold text-zen-sage">Best for: </Text>
                 {technique.bestFor}
               </Text>
@@ -233,6 +264,7 @@ export default function BreatheDetailScreen() {
         {/* ── 4. How to Practice (Collapsible) ───────────────── */}
         <Pressable
           accessibilityRole="button"
+          accessibilityState={{ expanded: showInstructions }}
           accessibilityLabel="How to practice"
           onPress={() => {
             haptics.tick();
@@ -245,32 +277,32 @@ export default function BreatheDetailScreen() {
               <View className="w-6 h-6 rounded-full bg-zen-sage/10 items-center justify-center">
                 <BookOpen size={13} color="#4E7158" strokeWidth={1.8} />
               </View>
-              <Text className="text-zen-charcoal text-sm font-semibold">
+              <Text className="text-zen-charcoal text-[13px] font-semibold">
                 How to practice
               </Text>
-              <Text className="text-zen-muted text-xs">
+              <Text className="text-zen-muted text-[11.5px]">
                 ({technique.howTo.length} steps)
               </Text>
             </View>
             <View className="flex-row items-center gap-1">
               {showInstructions ? (
-                <ChevronUp size={16} color="#8B968E" />
+                <ChevronUp size={15} color="#8B968E" />
               ) : (
-                <ChevronDown size={16} color="#8B968E" />
+                <ChevronDown size={15} color="#8B968E" />
               )}
             </View>
           </View>
 
           {showInstructions && (
-            <View className="mt-3 pt-3 border-t border-zen-border/50 gap-3">
+            <View className="mt-3 pt-3 border-t border-zen-border/50 gap-2.5">
               {technique.howTo.map((step, idx) => (
                 <View key={idx} className="flex-row items-start">
                   <View className="w-5 h-5 rounded-full bg-zen-sage/12 items-center justify-center mr-2.5 mt-0.5 shrink-0">
-                    <Text className="text-zen-sage text-xs font-semibold">
+                    <Text className="text-zen-sage text-[11px] font-semibold">
                       {idx + 1}
                     </Text>
                   </View>
-                  <Text className="text-zen-charcoal text-xs leading-5 flex-1">
+                  <Text className="text-zen-charcoal text-[12.5px] leading-[18px] flex-1">
                     {step}
                   </Text>
                 </View>
@@ -279,7 +311,7 @@ export default function BreatheDetailScreen() {
               {technique.handHint && (
                 <View className="flex-row items-start pt-2 border-t border-zen-border/40">
                   <View className="w-1.5 h-1.5 rounded-full bg-zen-sage shrink-0 ml-1 mt-1.5 mr-2.5" />
-                  <Text className="text-zen-muted text-xs leading-4 flex-1">
+                  <Text className="text-zen-muted text-xs leading-[17px] flex-1">
                     <Text className="font-semibold text-zen-charcoal">
                       Hand position:{" "}
                     </Text>
@@ -290,6 +322,7 @@ export default function BreatheDetailScreen() {
             </View>
           )}
         </Pressable>
+        </View>
       </ScrollView>
 
       {/* ── Bottom Fixed Action Button ──────────────────────── */}
@@ -299,22 +332,23 @@ export default function BreatheDetailScreen() {
       >
         {/* Ambient Mist Scrim (Bokashi - soft gradient fade when scrolled) */}
         <LinearGradient
-          colors={["transparent", "rgba(247, 245, 238, 0.88)", "#F7F5EE"]}
+          colors={["transparent", "rgba(247, 245, 238, 0.92)", "#F7F5EE"]}
           style={{
             position: "absolute",
-            top: -24,
+            top: -28,
             left: 0,
             right: 0,
             bottom: 0,
           }}
           pointerEvents="none"
         />
-        <View className="px-6 pt-2">
+        <View className="px-6 pt-2 items-center">
           <Button
             variant="sage"
-            size="pill"
+            size="hero"
             onPress={handleStart}
-            className="w-full"
+            className="shadow-sm"
+            style={{ width: "100%", maxWidth: 256, height: 50 }}
           >
             Begin
           </Button>

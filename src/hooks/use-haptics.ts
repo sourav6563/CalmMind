@@ -1,28 +1,24 @@
-import * as Haptics from 'expo-haptics';
-import { useCallback, useState } from 'react';
-import { Platform } from 'react-native';
+const noop = () => {};
 
-/**
- * Gentle haptic ticks for breath-phase boundaries (calm design rule:
- * light impact only, never buzzes hard — toggleable via toggle()).
- */
-export function useHaptics(initialEnabled = true) {
-  const [enabled, setEnabled] = useState(initialEnabled);
+const DISABLED_HAPTICS = Object.freeze({
+  tick: noop,
+  done: noop,
+  enabled: false,
+  setEnabled: noop,
+  toggle: noop,
+});
 
-  const tick = useCallback(() => {
-    if (!enabled || Platform.OS === 'web') return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-  }, [enabled]);
+export function setGlobalHapticsEnabled(_enabled: boolean) {}
 
-  const done = useCallback(() => {
-    if (!enabled || Platform.OS === 'web') return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-  }, [enabled]);
-
-  const toggle = useCallback(() => {
-    setEnabled((prev) => !prev);
-  }, []);
-
-  return { tick, done, enabled, setEnabled, toggle };
+export function getGlobalHapticsEnabled() {
+  return false;
 }
 
+/**
+ * Silent haptics hook for v1.0.0 MVP.
+ * Disables hardware vibration motors to eliminate harsh motor buzzing on budget Android devices.
+ * Returns a referentially stable singleton so effects/callbacks never re-run on renders.
+ */
+export function useHaptics(_initialEnabled?: boolean) {
+  return DISABLED_HAPTICS;
+}

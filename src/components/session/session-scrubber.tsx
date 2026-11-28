@@ -11,35 +11,42 @@ export type SessionScrubberProps = {
   isPaused: boolean;
   onTogglePause: () => void;
   className?: string;
+  disabled?: boolean;
 };
 
 export function SessionScrubber({
   isPaused,
   onTogglePause,
   className = "",
+  disabled = false,
 }: SessionScrubberProps) {
   const haptics = useHaptics();
 
   return (
     <View
       className={`w-full items-center justify-center ${className}`}
+      style={disabled ? { opacity: 0, pointerEvents: "none" } : undefined}
     >
       {/* Centered Frosted Play / Pause Button */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={isPaused ? "Resume session" : "Pause session"}
+        disabled={disabled}
+        hitSlop={16}
+        pressRetentionOffset={24}
         onPress={() => {
+          if (disabled) return;
           haptics.tick();
           onTogglePause();
         }}
-        className="w-13 h-13 rounded-full bg-white/90 border border-zen-border/90 items-center justify-center active:scale-95 shadow-sm"
+        className="w-12 h-12 rounded-full bg-white/90 border border-zen-border/90 items-center justify-center active:scale-95 shadow-sm"
         style={{
-          width: 52,
-          height: 52,
-          borderRadius: 26,
+          width: 48,
+          height: 48,
+          borderRadius: 24,
         }}
       >
-        <PlayPauseIcon isPlaying={!isPaused} size={19} color="#222522" />
+        <PlayPauseIcon isPlaying={!isPaused} size={16} color="#222522" />
       </Pressable>
 
       {/* Discreet Zen Pause Indicator: No misleading seconds, zero layout shift */}

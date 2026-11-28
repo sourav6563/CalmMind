@@ -20,22 +20,22 @@ export function ZenTabBar({ state, descriptors, navigation }: ZenTabBarProps) {
       case 'index':
         return {
           label: 'Home',
-          renderIcon: (color: string) => <HomeIcon size={23} color={color} />,
+          renderIcon: (color: string) => <HomeIcon size={21} color={color} />,
         };
       case 'breathe':
         return {
           label: 'Breath',
-          renderIcon: (color: string) => <BreathTabIcon size={23} color={color} />,
+          renderIcon: (color: string) => <BreathTabIcon size={21} color={color} />,
         };
       case 'meditate':
         return {
           label: 'Meditate',
-          renderIcon: (color: string) => <MeditateTabIcon size={23} color={color} />,
+          renderIcon: (color: string) => <MeditateTabIcon size={21} color={color} />,
         };
       default:
         return {
           label: 'Home',
-          renderIcon: (color: string) => <HomeIcon size={23} color={color} />,
+          renderIcon: (color: string) => <HomeIcon size={21} color={color} />,
         };
     }
   };
@@ -87,6 +87,8 @@ export function ZenTabBar({ state, descriptors, navigation }: ZenTabBarProps) {
             style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             {tabInfo.renderIcon(iconColor)}
             <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
               className={`text-xs mt-1 ${
                 isFocused ? 'text-zen-sage font-semibold' : 'text-zen-dim font-medium'
               }`}

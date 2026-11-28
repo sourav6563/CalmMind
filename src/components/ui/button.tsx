@@ -48,9 +48,10 @@ const buttonVariants = cva(
       size: {
         default: cn('h-10 px-4 py-2 sm:h-9', Platform.select({ web: 'has-[>svg]:px-3' })),
         sm: cn('h-9 gap-1.5 rounded-md px-3 sm:h-8', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('h-11 rounded-md px-6 sm:h-10', Platform.select({ web: 'has-[>svg]:px-4' })),
-        pill: 'py-4 px-6 rounded-full',
-        icon: 'h-10 w-10 sm:h-9 sm:w-9',
+        lg: cn('h-12 rounded-xl px-6 sm:h-11', Platform.select({ web: 'has-[>svg]:px-4' })),
+        hero: 'h-12 px-6 rounded-full',
+        pill: 'py-2.5 px-5 rounded-full min-h-[44px]',
+        icon: 'h-10 w-10 rounded-full sm:h-9 sm:w-9',
       },
     },
     defaultVariants: {
@@ -86,6 +87,7 @@ const buttonTextVariants = cva(
         default: '',
         sm: '',
         lg: '',
+        hero: 'text-base font-semibold tracking-wide',
         pill: 'text-base',
         icon: '',
       },
@@ -101,13 +103,34 @@ type ButtonProps = React.ComponentPropsWithoutRef<typeof Pressable> &
   VariantProps<typeof buttonVariants>;
 
 function Button({ className, variant, size, children, ...props }: ButtonProps) {
+  const renderChildren = () => {
+    if (typeof children === 'string' || typeof children === 'number') {
+      return <Text>{children}</Text>;
+    }
+    if (Array.isArray(children)) {
+      const isAllText = children.every(
+        (c) => typeof c === 'string' || typeof c === 'number' || c == null
+      );
+      if (isAllText) {
+        return <Text>{children}</Text>;
+      }
+      return React.Children.map(children, (child) => {
+        if (typeof child === 'string' || typeof child === 'number') {
+          return <Text>{child}</Text>;
+        }
+        return child;
+      });
+    }
+    return children;
+  };
+
   return (
     <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
       <Pressable
         className={cn(props.disabled && 'opacity-50', buttonVariants({ variant, size }), className)}
         role="button"
         {...props}>
-        {typeof children === 'string' ? <Text>{children}</Text> : children}
+        {renderChildren()}
       </Pressable>
     </TextClassContext.Provider>
   );

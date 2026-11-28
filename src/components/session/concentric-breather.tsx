@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Dimensions, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -20,10 +20,6 @@ export type ConcentricBreatherProps = {
   isPaused?: boolean;
 };
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-// Balanced, elegant size leaving generous calm negative space
-const BASE_SIZE = Math.min(SCREEN_WIDTH * 0.52, 206);
-
 export function ConcentricBreather({
   phaseLabel,
   phaseSeconds,
@@ -33,9 +29,18 @@ export function ConcentricBreather({
   cue,
   isPaused = false,
 }: ConcentricBreatherProps) {
+  const { width: windowWidth } = useWindowDimensions();
+  // Balanced, readable diameter across compact 320dp phones, foldables, and large displays
+  const baseSize = Math.min(Math.max(windowWidth * 0.54, 178), 210);
   const animatedScale = useSharedValue(1);
   const holdPulse = useSharedValue(1);
   const textOpacity = useSharedValue(1);
+
+  const initialTarget = scaleTarget < 1.05 ? 1.0 : scaleTarget;
+  const prevPhaseRef = useRef(`${phaseLabel}:${initialTarget}:${isHold}:${cue ?? ''}`);
+  const prevPausedRef = useRef(isPaused);
+  const phaseStartScaleRef = useRef(1.0);
+  const prevTargetScaleRef = useRef(1.0);
 
   // Gentle guidance hint for intuitive focus — seamless Zen integration
   const subCue = isHold
@@ -84,53 +89,102 @@ export function ConcentricBreather({
     if (isPaused) {
       cancelAnimation(animatedScale);
       cancelAnimation(holdPulse);
+      prevPausedRef.current = true;
       return;
     }
 
+    const normalizedTarget = scaleTarget < 1.05 ? 1.0 : scaleTarget;
+    const phaseKey = `${phaseLabel}:${normalizedTarget}:${isHold}:${cue ?? ''}`;
+    const wasPaused = prevPausedRef.current;
+    const isNewPhase = phaseKey !== prevPhaseRef.current;
+    prevPausedRef.current = false;
+    prevPhaseRef.current = phaseKey;
+
+    if (!wasPaused || isNewPhase) {
+      phaseStartScaleRef.current = prevTargetScaleRef.current;
+      prevTargetScaleRef.current = normalizedTarget;
+    }
+
     if (isHold) {
-      // Subtle organic breathing micro-pulse on the outer rings only
-      holdPulse.value = withRepeat(
-        withTiming(1.025, {
-          duration: 1800,
-          easing: Easing.inOut(Easing.sin),
-        }),
-        -1,
-        true
-      );
+      // Smoothly land animatedScale on the exact Hold target to stay locked with audio's 320ms settle
+      const holdScale = scaleTarget >= 1.05 ? scaleTarget : 1.0;
+      animatedScale.value = withTiming(holdScale, {
+        duration: 320,
+        easing: Easing.out(Easing.sin),
+      });
+      holdPulse.value = withTiming(1.0, { duration: 220, easing: Easing.out(Easing.sin) }, (finished) => {
+        if (finished) {
+          holdPulse.value = withRepeat(
+            withTiming(1.015, {
+              duration: 2000,
+              easing: Easing.inOut(Easing.sin),
+            }),
+            -1,
+            true
+          );
+        }
+      });
     } else {
-      holdPulse.value = withTiming(1, { duration: 250 });
+      holdPulse.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.sin) });
 
-      // Balanced respiratory expansion: dynamically follows scaleTarget (e.g. 1.12 -> 1.18 for Physiological Sigh)
+      // Balanced respiratory expansion: follows scaleTarget (e.g. 1.12 -> 1.18 for Physiological Sigh)
       const isExhale = scaleTarget < 1.05;
-      const targetScaleValue = isExhale ? 1.0 : scaleTarget;
+      const targetScaleValue = normalizedTarget;
 
-      // Inhale expands with gentle swell; Exhale relaxes with smooth release
-      const easing = isExhale
-        ? Easing.bezier(0.35, 0.0, 0.22, 1.0)
-        : Easing.bezier(0.33, 0.0, 0.20, 1.0);
+      // Exact 1:1 symmetric sine S-curve matching zen-chime.ts's equal-dB cosine volume glide
+      const easing = Easing.inOut(Easing.sin);
+
+      let duration = Math.max(phaseSeconds * 1000, 400);
+
+      // When resuming from pause within the same breath phase (including 1.5s Inhale+ or 8s Exhale),
+      // compute exact remaining fraction relative to phaseStartScale -> targetScale
+      if (wasPaused && !isNewPhase) {
+        const totalTravel = Math.max(
+          0.02,
+          Math.abs(targetScaleValue - phaseStartScaleRef.current)
+        );
+        const remainingTravel = Math.max(
+          0,
+          isExhale
+            ? animatedScale.value - targetScaleValue
+            : targetScaleValue - animatedScale.value
+        );
+        const fraction = Math.min(1, Math.max(0, remainingTravel / totalTravel));
+        duration = Math.max(250, Math.round(fraction * phaseSeconds * 1000));
+      }
 
       animatedScale.value = withTiming(targetScaleValue, {
-        duration: Math.max(phaseSeconds * 1000, 400),
+        duration,
         easing,
       });
     }
-  }, [phaseSeconds, scaleTarget, isHold, isPaused, animatedScale, holdPulse]);
+  }, [phaseLabel, phaseSeconds, scaleTarget, isHold, cue, isPaused, animatedScale, holdPulse]);
 
-  // Outermost halo ring — subtle expansive mint aura with soft opacity wave
+  useEffect(() => {
+    return () => {
+      cancelAnimation(animatedScale);
+      cancelAnimation(holdPulse);
+      cancelAnimation(textOpacity);
+    };
+  }, [animatedScale, holdPulse, textOpacity]);
+
+  // Outermost halo ring — translucent sage aura blooming smoothly in sync with audio
   const outerRingStyle = useAnimatedStyle(() => {
     const s = animatedScale.value * holdPulse.value;
+    const norm = Math.max(0, Math.min(1.15, (s - 1) / 0.18));
     return {
       transform: [{ scale: 1 + (s - 1) * 1.10 }],
-      opacity: 0.40 + (s - 1) * 0.40,
+      opacity: 0.24 + norm * 0.18,
     };
   });
 
-  // Middle frosted ring — organic intermediate dampening
+  // Middle frosted ring — soft concentric intermediate halo matched to audio flow
   const midRingStyle = useAnimatedStyle(() => {
     const s = animatedScale.value * holdPulse.value;
+    const norm = Math.max(0, Math.min(1.15, (s - 1) / 0.18));
     return {
       transform: [{ scale: 1 + (s - 1) * 0.75 }],
-      opacity: 0.60 + (s - 1) * 0.30,
+      opacity: 0.38 + norm * 0.16,
     };
   });
 
@@ -143,37 +197,56 @@ export function ConcentricBreather({
   return (
     <View
       className="items-center justify-center"
-      style={{ width: BASE_SIZE * 1.20, height: BASE_SIZE * 1.20 }}>
-      {/* ── Outer Concentric Ring 1 (Translucent Sage Aura Ripple) ── */}
+      style={{ width: baseSize * 1.20, height: baseSize * 1.20 }}>
+      {/* ── Outer Concentric Ring 1 (Translucent Sage Aura Ring) ── */}
       <Animated.View
-        className="absolute rounded-full border border-zen-sage/20 bg-zen-sage/10 shadow-sm"
+        className="absolute rounded-full"
         style={[
           {
-            width: BASE_SIZE * 1.08,
-            height: BASE_SIZE * 1.08,
+            width: baseSize * 1.10,
+            height: baseSize * 1.10,
+            backgroundColor: 'rgba(78, 113, 88, 0.08)',
+            borderWidth: 0.5,
+            borderColor: 'rgba(78, 113, 88, 0.16)',
+            shadowColor: '#3D5A45',
+            shadowOffset: { width: 0, height: 0 },
+            shadowOpacity: 0.10,
+            shadowRadius: 18,
+            elevation: 3,
           },
           outerRingStyle,
         ]}
       />
 
-      {/* ── Mid Concentric Ring 2 (Frosted White & Sage Glass) ── */}
+      {/* ── Mid Concentric Ring 2 (Organic Zen Sage Hairline — Zero Harsh White Line) ── */}
       <Animated.View
-        className="absolute rounded-full border border-white/80 bg-white/60 shadow-sm"
+        className="absolute rounded-full"
         style={[
           {
-            width: BASE_SIZE * 0.88,
-            height: BASE_SIZE * 0.88,
+            width: baseSize * 0.88,
+            height: baseSize * 0.88,
+            backgroundColor: 'rgba(255, 255, 255, 0.28)',
+            borderWidth: 0.5,
+            borderColor: 'rgba(78, 113, 88, 0.18)',
+            shadowColor: '#2C3E32',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.04,
+            shadowRadius: 8,
+            elevation: 2,
           },
           midRingStyle,
         ]}
       />
 
-      {/* ── Inner Core Disc 3 (Frosted Washi-Cream Sanctuary — The Still Center) ── */}
+      {/* ── Inner Core Disc 3 (Frosted Sanctuary Disc — The Still Center) ── */}
       <View
-        className="absolute rounded-full bg-white/95 border border-white/90 items-center justify-center shadow-md"
+        className="absolute rounded-full items-center justify-center shadow-md"
         style={{
-          width: BASE_SIZE * 0.70,
-          height: BASE_SIZE * 0.70,
+          width: baseSize * 0.70,
+          height: baseSize * 0.70,
+          backgroundColor: 'rgba(255, 255, 255, 0.94)',
+          borderWidth: 0.5,
+          borderColor: 'rgba(224, 218, 204, 0.70)',
           shadowColor: '#2C3E32',
           shadowOffset: { width: 0, height: 4 },
           shadowOpacity: 0.08,
@@ -186,17 +259,21 @@ export function ConcentricBreather({
               alignItems: 'center',
               justifyContent: 'center',
               width: '100%',
-              paddingHorizontal: 8,
+              paddingHorizontal: 10,
             },
             animatedTextStyle,
           ]}>
           {/* Primary Phase Label (Centered, Generous Negative Space) */}
-          <View style={{ height: 34, justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ height: 34, justifyContent: 'center', alignItems: 'center', width: '100%' }}>
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              maxFontSizeMultiplier={1.15}
               className="text-zen-charcoal font-semibold text-center tracking-tight"
               style={{
                 fontFamily: 'serif',
-                fontSize: 24,
+                fontSize: 23,
                 color: '#222522',
               }}>
               {currentLabel}
@@ -204,8 +281,12 @@ export function ConcentricBreather({
           </View>
 
           {/* Sub-cue guiding text (Clear, intuitive focus hint) */}
-          <View style={{ height: 20, justifyContent: 'center', alignItems: 'center', marginTop: 3 }}>
+          <View style={{ height: 20, justifyContent: 'center', alignItems: 'center', marginTop: 2, width: '100%' }}>
             <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.78}
+              maxFontSizeMultiplier={1.15}
               className="text-zen-muted text-xs font-normal text-center"
               style={{ color: '#657267' }}>
               {currentSubCue}
@@ -216,8 +297,9 @@ export function ConcentricBreather({
           <View style={{ height: 26, justifyContent: 'center', alignItems: 'center', marginTop: 6 }}>
             <View className="px-3 py-0.5 rounded-full bg-zen-sage/10 border border-zen-sage/20 items-center justify-center">
               <Text
+                maxFontSizeMultiplier={1.15}
                 className="text-zen-sage text-[11px] font-semibold"
-                style={{ color: '#4E7158' }}>
+                style={{ color: '#4E7158', fontVariant: ['tabular-nums'] }}>
                 {displaySeconds}s
               </Text>
             </View>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Dimensions, Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -12,40 +12,60 @@ import Animated, {
 } from 'react-native-reanimated';
 
 export type MeditationHaloProps = {
-  currentPrompt: string;
+  currentPrompt?: string;
   isPaused?: boolean;
+  secondsLeft?: number;
+  isMinimal?: boolean;
 };
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-// Harmonious, balanced size matching Zen minimalism proportions
-const BASE_SIZE = Math.min(SCREEN_WIDTH * 0.62, 246);
+function formatCountdown(totalSec: number): string {
+  const m = Math.floor(Math.max(0, totalSec) / 60);
+  const s = Math.max(0, totalSec) % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
 
-export function MeditationHalo({ currentPrompt, isPaused = false }: MeditationHaloProps) {
+export function MeditationHalo({
+  currentPrompt = 'Rest in quiet stillness',
+  isPaused = false,
+  secondsLeft,
+  isMinimal = false,
+}: MeditationHaloProps) {
+  const { width: windowWidth } = useWindowDimensions();
+  // Compact, balanced size harmonizing with the breathing orb across small phones & foldables
+  const baseSize = Math.min(Math.max(windowWidth * 0.54, 184), 210);
+  const isNarrow = windowWidth < 375;
   const pulse = useSharedValue(1);
   const promptOpacity = useSharedValue(1);
   const [displayedPrompt, setDisplayedPrompt] = useState(currentPrompt);
 
-  // Smooth 6-second ambient breathing pulse
+  // Slow, subtle focus pulse; non-guided sessions stay closer to stillness.
   useEffect(() => {
     if (isPaused) {
       cancelAnimation(pulse);
       return;
     }
 
-    pulse.value = withRepeat(
-      withTiming(1.08, {
-        duration: 3500,
-        easing: Easing.inOut(Easing.sin),
-      }),
-      -1,
-      true,
+    const targetScale = isMinimal ? 1.04 : 1.06;
+    const cycleDuration = isMinimal ? 10000 : 8500;
+
+    pulse.value = withSequence(
+      withTiming(1.0, { duration: 350, easing: Easing.out(Easing.sin) }),
+      withRepeat(
+        withTiming(targetScale, {
+          duration: cycleDuration,
+          easing: Easing.inOut(Easing.sin),
+        }),
+        -1,
+        true,
+      ),
     );
-  }, [isPaused, pulse]);
+  }, [isMinimal, isPaused, pulse]);
 
   // Smooth cross-fade transition sequence when prompt changes
   useEffect(() => {
     if (currentPrompt === displayedPrompt) return;
 
+    cancelAnimation(promptOpacity);
     promptOpacity.value = withSequence(
       withTiming(0, { duration: 300, easing: Easing.out(Easing.ease) }, (finished) => {
         if (finished) {
@@ -56,18 +76,25 @@ export function MeditationHalo({ currentPrompt, isPaused = false }: MeditationHa
     );
   }, [currentPrompt, displayedPrompt, promptOpacity]);
 
+  useEffect(() => {
+    return () => {
+      cancelAnimation(pulse);
+      cancelAnimation(promptOpacity);
+    };
+  }, [pulse, promptOpacity]);
+
   const outerHaloStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pulse.value * 1.04 }],
-    opacity: 0.35 + (pulse.value - 1) * 2.2,
+    opacity: 0.30 + (pulse.value - 1) * 2.0,
   }));
 
   const midHaloStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + (pulse.value - 1) * 0.6 }],
-    opacity: 0.55 + (pulse.value - 1) * 1.5,
+    transform: [{ scale: 1 + (pulse.value - 1) * 0.60 }],
+    opacity: 0.45 + (pulse.value - 1) * 1.2,
   }));
 
   const innerDiscStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + (pulse.value - 1) * 0.25 }],
+    transform: [{ scale: 1 + (pulse.value - 1) * 0.22 }],
   }));
 
   const promptTextStyle = useAnimatedStyle(() => ({
@@ -78,53 +105,116 @@ export function MeditationHalo({ currentPrompt, isPaused = false }: MeditationHa
   return (
     <View
       className="items-center justify-center"
-      style={{ width: BASE_SIZE * 1.15, height: BASE_SIZE * 1.15 }}>
-      {/* ── 1. Outermost Warm Twilight Aura ── */}
+      style={{ width: baseSize * 1.18, height: baseSize * 1.18 }}>
+      {/* ── 1. Outermost Sage Aura Ring (Living Breath) ── */}
       <Animated.View
-        className="absolute rounded-full bg-[#E8A87C]/25"
+        className="absolute rounded-full"
         style={[
           {
-            width: BASE_SIZE * 1.10,
-            height: BASE_SIZE * 1.10,
+            width: baseSize * 1.10,
+            height: baseSize * 1.10,
+            backgroundColor: 'rgba(78, 113, 88, 0.08)',
+            borderWidth: 0.5,
+            borderColor: 'rgba(78, 113, 88, 0.16)',
+            shadowColor: '#3D5A45',
+            shadowOffset: { width: 0, height: 0 },
+            shadowOpacity: 0.10,
+            shadowRadius: 18,
+            elevation: 3,
           },
           outerHaloStyle,
         ]}
       />
 
-      {/* ── 2. Mid Frosted Peach / Amber Halo ── */}
+      {/* ── 2. Mid Frosted Ring (Organic Zen Sage Hairline — Zero Harsh White Line) ── */}
       <Animated.View
-        className="absolute rounded-full border border-white/60 bg-[#F4D2BA]/30 shadow-md"
+        className="absolute rounded-full"
         style={[
           {
-            width: BASE_SIZE * 0.88,
-            height: BASE_SIZE * 0.88,
+            width: baseSize * 0.88,
+            height: baseSize * 0.88,
+            backgroundColor: 'rgba(255, 255, 255, 0.28)',
+            borderWidth: 0.5,
+            borderColor: 'rgba(78, 113, 88, 0.18)',
+            shadowColor: '#2C3E32',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.04,
+            shadowRadius: 8,
+            elevation: 2,
           },
           midHaloStyle,
         ]}
       />
 
-      {/* ── 3. Inner Frosted Sanctuary Disc ── */}
+      {/* ── 3. Inner Sanctuary Core Disc (The Still Center) ── */}
       <Animated.View
-        className="absolute rounded-full bg-white/95 border border-white/90 items-center justify-center p-6 shadow-2xl"
+        className="absolute rounded-full items-center justify-center shadow-md"
         style={[
           {
-            width: BASE_SIZE * 0.70,
-            height: BASE_SIZE * 0.70,
+            width: baseSize * 0.72,
+            height: baseSize * 0.72,
+            backgroundColor: 'rgba(255, 255, 255, 0.94)',
+            borderWidth: 0.5,
+            borderColor: 'rgba(224, 218, 204, 0.70)',
+            shadowColor: '#2C3E32',
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.08,
+            shadowRadius: 14,
+            elevation: 4,
+            paddingHorizontal: 10,
+            paddingVertical: 10,
           },
           innerDiscStyle,
         ]}>
-        <Animated.View style={[{ alignItems: 'center', justifyContent: 'center' }, promptTextStyle]}>
+        <Animated.View
+          style={[
+            {
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '100%',
+              paddingHorizontal: 6,
+              height: 40,
+            },
+            promptTextStyle,
+          ]}>
           <Text
-            className="text-zen-charcoal font-medium text-center leading-6 px-1"
+            maxFontSizeMultiplier={1.15}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            className="text-zen-charcoal font-normal text-center"
             style={{
               fontFamily: 'serif',
-              fontSize: 18,
-              color: '#222522',
+              fontSize: isNarrow ? 12.5 : 13.5,
+              lineHeight: isNarrow ? 17 : 18.5,
+              letterSpacing: 0.2,
+              color: '#2B302C',
               textAlign: 'center',
-            }}>
-            {displayedPrompt}
+            }}
+            numberOfLines={2}
+            ellipsizeMode="tail">
+            {displayedPrompt?.trim() || 'Rest in quiet stillness'}
           </Text>
         </Animated.View>
+
+        {/* Countdown timer badge (Delicate Zen Sage Capsule with Immersion auto-dim) */}
+        {secondsLeft !== undefined && (
+          <View
+            style={{
+              height: 24,
+              justifyContent: 'center',
+              alignItems: 'center',
+              marginTop: 6,
+            }}>
+            <View className="px-2.5 py-0.5 rounded-full bg-zen-sage/10 border border-zen-sage/20 items-center justify-center">
+              <Text
+                maxFontSizeMultiplier={1.15}
+                className="text-zen-sage text-[10.5px] font-semibold"
+                style={{ color: '#4E7158', fontVariant: ['tabular-nums'] }}>
+                {formatCountdown(secondsLeft)}
+              </Text>
+            </View>
+          </View>
+        )}
       </Animated.View>
     </View>
   );

@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedProps,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import { Circle, Svg } from 'react-native-svg';
 
-import { FontSize, FontWeight, Motion, type ModePalette } from '@/constants/theme';
+import { FontSize, FontWeight, type ModePalette } from '@/constants/theme';
 import { ThemedText } from '@/components/themed-text';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -41,7 +42,7 @@ export function TimerRing({
   useEffect(() => {
     animatedProgress.value = withTiming(progress, {
       duration: 500,
-      easing: Motion.easingOut,
+      easing: Easing.out(Easing.ease),
     });
   }, [progress, animatedProgress]);
 

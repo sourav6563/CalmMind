@@ -6,14 +6,12 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { ZenColors } from '@/constants/theme';
 
 import { Platform, StatusBar as RNStatusBar } from 'react-native';
 import * as SystemUI from 'expo-system-ui';
 
-SplashScreen.preventAutoHideAsync();
-SystemUI.setBackgroundColorAsync(ZenColors.background);
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 if (Platform.OS === 'android') {
   RNStatusBar.setTranslucent(true);
@@ -32,10 +30,14 @@ const ZenTheme = {
 };
 
 export default function RootLayout() {
+  React.useEffect(() => {
+    SystemUI.setBackgroundColorAsync(ZenColors.background).catch(() => {});
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
   return (
     <ThemeProvider value={ZenTheme}>
       <StatusBar style="dark" />
-      <AnimatedSplashOverlay />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -50,8 +52,10 @@ export default function RootLayout() {
           options={{ gestureEnabled: false }}
         />
         <Stack.Screen name="meditate/[practice]" />
-        <Stack.Screen name="meditate/session/[practice]" />
-        <Stack.Screen name="support" />
+        <Stack.Screen
+          name="meditate/session/[practice]"
+          options={{ gestureEnabled: false }}
+        />
       </Stack>
       <PortalHost />
     </ThemeProvider>

@@ -1,56 +1,188 @@
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+
+function canUseLockScreenControls(): boolean {
+  // Lock screen media controls require custom foreground service declarations in AndroidManifest.xml,
+  // which are only compiled into standalone APKs/AABs and bare/development builds.
+  // In Expo Go (StoreClient), binding to AudioControlsService fails because Expo Go's pre-compiled manifest
+  // does not contain the project's config plugins, causing "service binding failed" logs.
+  const isExpoGo =
+    Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
+    Constants.appOwnership === 'expo';
+  return !isExpoGo;
+}
 
 /**
  * Relaxing Background Sound Engine (Native Android & iOS)
- * Exclusively plays the user's relax-sound-4.mp3 during breath techniques
- * with organic breath swell (slow, quiet 0.18 trough -> gradual rich 0.70 inhale peak -> tranquil hold -> slow exhale release),
- * absolute silence during preparation countdown, and seamless loop.
+ * Plays the RMS-stabilized seamless breath-ambient.mp3 bed during breath techniques,
+ * modulated with a gentle symmetric cosine S-curve across a soft 6.9 dB
+ * equal-dB range (0.09 resting floor <-> 0.20 inhale peak, steady Hold plateaus).
  */
 
-const RELAX_SOUND_ASSET = require('@/assets/sounds/relax-sound-4.mp3');
+const BREATH_AMBIENT_ASSET = require('../../assets/sounds/breath-ambient.mp3');
+const MEDITATION_SOUND_ASSET = require('../../assets/sounds/meditation-ambient.mp3');
+const SINGING_BOWL_ASSET = require('../../assets/sounds/singing-bowl.mp3');
 
-// Calibrated volume levels for deep, organic breath wave (~11.8 dB dynamic depth)
-// Inhale gradually swells to rich 0.70; exhale peacefully slows down to tranquil 0.18
+export type SoundscapeId = 'mist' | 'silent';
+
+export const SOUNDSCAPES: { id: SoundscapeId; label: string; description: string }[] = [
+  { id: 'mist', label: 'Zen Music', description: 'Harmonic ambient drone' },
+  { id: 'silent', label: 'Silence', description: 'Pure quiet' },
+];
+
+// Calibrated equal-dB comfort levels (~6.9 dB silky respiratory wave on -23.5 dBFS bed)
+// Matches Meditation ambient comfort at full phone volume (~ -37.5 dBFS peak, ~ -44.4 dBFS floor).
 export const ZEN_AUDIO_LEVELS = {
-  SOOTHING_BASELINE: 0.35,
-  INHALE_PEAK: 0.70,      // Full, rich, resonant breath peak
-  EXHALE_TROUGH: 0.18,    // Soft, peaceful resting floor — gentle quiet release
-  HOLD_FULL: 0.70,        // Rock-solid sustained plateau at full lung capacity
-  HOLD_EMPTY: 0.18,       // Rock-solid quiet resting bed at empty lung capacity
+  SOOTHING_BASELINE: 0.14,
+  INHALE_MID: 0.15,       // Initial inhale tier before double-inhale top-off ("Inhale +")
+  INHALE_PEAK: 0.20,      // Warm, comfortable peak (~ -37.5 dBFS) — zero need to lower phone volume
+  EXHALE_TROUGH: 0.09,    // Calm resting floor (~ -44.4 dBFS) — matches Meditation whisper bed
+  HOLD_FULL: 0.20,        // Rock-solid steady sustain at full breath
+  HOLD_EMPTY: 0.09,       // Rock-solid quiet stillness at empty lungs
 } as const;
 
 let soundPlayer: AudioPlayer | null = null;
 let isMutedGlobal = false;
 let isAudioConfigured = false;
+let audioConfigPromise: Promise<void> | null = null;
 let isSessionActive = false;
 let isSlowDownActive = false;
+let isBreathPaused = false;
 let fadeInterval: ReturnType<typeof setInterval> | null = null;
+let fadeGeneration = 0;
 let currentTargetVolume: number = ZEN_AUDIO_LEVELS.INHALE_PEAK;
 let currentAudioVolume: number = 0;
+let currentBreathPhaseKind: 'inhale' | 'exhale' | 'hold' = 'inhale';
+let currentPhaseTotalSeconds = 4;
+let suppressAutoPauseUntilMs = 0;
+let suppressAutoResumeUntilMs = 0;
+
+let breathOwnerToken = 0;
+let meditationOwnerToken = 0;
+
+function disposePlayer(player: AudioPlayer | null) {
+  if (!player) return;
+  try {
+    player.pause();
+  } catch {
+    // ignore
+  }
+  try {
+    (player as AudioPlayer & { remove?: () => void }).remove?.();
+  } catch {
+    // ignore
+  }
+  try {
+    (player as AudioPlayer & { release?: () => void }).release?.();
+  } catch {
+    // ignore
+  }
+}
+
+export type PlaybackStateListener = (isPlaying: boolean) => void;
+let meditationPlaybackListener: PlaybackStateListener | null = null;
+let breathPlaybackListener: PlaybackStateListener | null = null;
+let meditationTickListener: (() => void) | null = null;
+
+export function setMeditationPlaybackListener(listener: PlaybackStateListener | null) {
+  meditationPlaybackListener = listener;
+}
+
+export function setMeditationTickListener(listener: (() => void) | null) {
+  meditationTickListener = listener;
+}
+
+export function setBreathPlaybackListener(listener: PlaybackStateListener | null) {
+  breathPlaybackListener = listener;
+}
 
 function clearFade() {
+  fadeGeneration += 1;
   if (fadeInterval) {
     clearInterval(fadeInterval);
     fadeInterval = null;
   }
 }
 
+type RampMode = 'slow-in' | 'slow-out' | 'inhale' | 'exhale' | 'smooth';
+
 /**
- * Smoothly ramps player volume using gentle raised-cosine curves.
- * Guarantees zero abrupt jumps: slow, peaceful start and smooth gradual changes.
+ * Maps normalized progress [0, 1] onto a gentle symmetric equal-dB cosine S-curve so
+ * breath swells and releases move at a smooth, unhurried pace with zero slope spikes into Hold.
+ * When starting from digital silence (`fromSafe < 0.002`), sweeps smoothly across 65% of the phase
+ * (up to 2600ms) with a soft sine-power mist gate so Inhale #1 feels as smooth as middle inhales.
+ */
+function computePerceptualVolume(
+  fromSafe: number,
+  toSafe: number,
+  progress: number,
+  mode: RampMode,
+  elapsedMs: number,
+  remainingDurationMs: number,
+  entryFloorOverride?: number
+): number {
+  // Symmetric half-cosine S-curve for inhale/exhale/smooth avoids the fast early jump of steep
+  // visual beziers, giving a slow, velvety audio glide across all phase durations (1.5s to 8s).
+  const eased = 0.5 - 0.5 * Math.cos(Math.PI * progress);
+
+  if (fromSafe < 0.002 && toSafe >= 0.002) {
+    const gateMs = Math.min(2600, Math.max(550, remainingDurationMs * 0.65));
+    const gp = Math.min(1, elapsedMs / Math.max(1, gateMs));
+    const entryGate =
+      elapsedMs >= gateMs ? 1 : Math.pow(Math.sin(0.5 * Math.PI * gp), 2.2);
+    const entryFloor = Math.max(
+      0.005,
+      entryFloorOverride ?? Math.min(toSafe, ZEN_AUDIO_LEVELS.EXHALE_TROUGH)
+    );
+    const body =
+      toSafe > entryFloor
+        ? entryFloor * Math.pow(toSafe / entryFloor, eased)
+        : toSafe;
+    return body * entryGate;
+  }
+
+  if (toSafe < 0.002 && fromSafe >= 0.002) {
+    if (mode === 'exhale') {
+      // Smooth final-breath release down to whisper floor, then soft quiet tail to zero
+      const releaseEnd = 0.025;
+      if (progress < 0.82 && fromSafe > releaseEnd) {
+        const subP = progress / 0.82;
+        const subEased = 0.5 - 0.5 * Math.cos(Math.PI * subP);
+        return fromSafe * Math.pow(releaseEnd / fromSafe, subEased);
+      }
+      const tailP = fromSafe > releaseEnd ? (progress - 0.82) / 0.18 : progress;
+      const startTail = Math.min(fromSafe, releaseEnd);
+      const fadeOut = 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, tailP));
+      return startTail * Math.pow(fadeOut, 1.5);
+    }
+    const fadeOut = 0.5 + 0.5 * Math.cos(Math.PI * progress);
+    return fromSafe * Math.pow(fadeOut, 1.6);
+  }
+
+  if (fromSafe >= 0.002 && toSafe >= 0.002) {
+    return fromSafe * Math.pow(toSafe / fromSafe, eased);
+  }
+
+  return fromSafe + (toSafe - fromSafe) * eased;
+}
+
+/**
+ * Smoothly ramps player volume using circle-matched perceptual curves and wall-clock timing.
+ * Optionally waits until ExoPlayer starts outputting frames at 0.000 before climbing.
  */
 function rampVolume(
   player: AudioPlayer,
   fromVolume: number,
   toVolume: number,
   durationMs: number,
-  modeOrOnComplete?: 'slow-in' | 'slow-out' | 'inhale' | 'exhale' | 'smooth' | (() => void),
-  onComplete?: () => void
+  modeOrOnComplete?: RampMode | (() => void),
+  onComplete?: () => void,
+  waitForPlayback: boolean = false,
+  entryFloorOverride?: number
 ) {
   clearFade();
-  let mode: 'slow-in' | 'slow-out' | 'inhale' | 'exhale' | 'smooth' = 'smooth';
+  let mode: RampMode = 'smooth';
   let callback = onComplete;
-
   if (typeof modeOrOnComplete === 'function') {
     callback = modeOrOnComplete;
   } else if (typeof modeOrOnComplete === 'string') {
@@ -60,111 +192,234 @@ function rampVolume(
   const clampedFrom = Math.max(0, Math.min(1, fromVolume));
   const clampedTo = Math.max(0, Math.min(1, toVolume));
 
-  if (durationMs <= 0 || Math.abs(clampedFrom - clampedTo) < 0.004) {
+  if (durationMs <= 0 || Math.abs(clampedFrom - clampedTo) < 0.002) {
     player.volume = clampedTo;
     currentAudioVolume = clampedTo;
     callback?.();
     return;
   }
 
-  // Smooth 40ms tick rate (~25 updates/sec) for silky, click-free volume envelopes
-  const intervalTime = 40;
-  const steps = Math.max(12, Math.floor(durationMs / intervalTime));
-  let step = 0;
+  const intervalTime = 20;
+  const generation = fadeGeneration;
+  let intervalHandle: ReturnType<typeof setInterval> | null = null;
+
+  let hasPlaybackStarted = !waitForPlayback;
+  let settleHoldDone = !waitForPlayback;
+  let waitTicks = 0;
+  const maxWaitTicks = 12; // Up to ~240ms buffer wait before failsafe ramp start
+  let rampStartMs = Date.now();
+  let remainingDurationMs = durationMs;
+  let lastWrittenVolume = clampedFrom;
 
   player.volume = clampedFrom;
   currentAudioVolume = clampedFrom;
 
-  fadeInterval = setInterval(() => {
-    step++;
-    const progress = Math.min(1, step / steps);
-    let current: number;
-
-    if (mode === 'inhale') {
-      // Smooth, natural gradual swell up to Inhale peak across full duration
-      const curve = 0.5 - 0.5 * Math.cos(Math.PI * progress);
-      current = clampedFrom + (clampedTo - clampedFrom) * curve;
-    } else if (mode === 'exhale') {
-      // Smooth gradual decrescendo / slowing down to Exhale trough
-      const curve = 0.5 + 0.5 * Math.cos(Math.PI * progress);
-      current = clampedTo + (clampedFrom - clampedTo) * curve;
-    } else if (mode === 'slow-out') {
-      // Smooth peaceful dissolution into complete silence
-      const curve = 0.5 + 0.5 * Math.cos(Math.PI * progress);
-      current = clampedTo + (clampedFrom - clampedTo) * curve;
-    } else if (mode === 'slow-in') {
-      // Organic S-curve emergence from silence
-      const curve = 0.5 - 0.5 * Math.cos(Math.PI * progress);
-      current = clampedFrom + (clampedTo - clampedFrom) * curve;
-    } else {
-      const curve = 0.5 - 0.5 * Math.cos(Math.PI * progress);
-      current = clampedFrom + (clampedTo - clampedFrom) * curve;
+  intervalHandle = setInterval(() => {
+    if (generation !== fadeGeneration) {
+      return;
+    }
+    if (player !== soundPlayer && player !== meditationPlayer) {
+      if (fadeInterval === intervalHandle) {
+        clearFade();
+      }
+      return;
     }
 
-    const clampedCurrent = Math.max(0, Math.min(1, current));
-    player.volume = clampedCurrent;
-    currentAudioVolume = clampedCurrent;
+    if (!hasPlaybackStarted) {
+      if (player.playing || waitTicks >= maxWaitTicks) {
+        hasPlaybackStarted = true;
+        // Let ExoPlayer AudioTrack emit at least 1 frame at strict 0.000 before climbing
+        return;
+      }
+      waitTicks += 1;
+      try {
+        player.volume = clampedFrom;
+        currentAudioVolume = clampedFrom;
+      } catch {
+        clearFade();
+      }
+      return;
+    }
 
-    if (step >= steps) {
+    if (!settleHoldDone) {
+      settleHoldDone = true;
+      rampStartMs = Date.now();
+      const waitedMs = (waitTicks + 1) * intervalTime;
+      remainingDurationMs = Math.max(Math.min(durationMs, 400), durationMs - waitedMs);
+    }
+
+    const elapsedMs = Date.now() - rampStartMs;
+    const progress = Math.min(1, elapsedMs / Math.max(1, remainingDurationMs));
+    const current = Math.max(
+      0,
+      Math.min(
+        1,
+        computePerceptualVolume(
+          clampedFrom,
+          clampedTo,
+          progress,
+          mode,
+          elapsedMs,
+          remainingDurationMs,
+          entryFloorOverride
+        )
+      )
+    );
+
+    try {
+      currentAudioVolume = current;
+      if (progress >= 1 || Math.abs(current - lastWrittenVolume) >= 0.0004) {
+        player.volume = current;
+        lastWrittenVolume = current;
+      }
+
+      if (progress >= 1) {
+        clearFade();
+        player.volume = clampedTo;
+        currentAudioVolume = clampedTo;
+        callback?.();
+      }
+    } catch {
       clearFade();
-      player.volume = clampedTo;
-      currentAudioVolume = clampedTo;
-      callback?.();
     }
   }, intervalTime);
+  fadeInterval = intervalHandle;
 }
 
-async function configureAudioMode() {
+export async function configureAudioMode(): Promise<void> {
   if (isAudioConfigured) return;
-  try {
-    await setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
+  if (audioConfigPromise) return audioConfigPromise;
+
+  audioConfigPromise = setAudioModeAsync({
+    playsInSilentMode: true,
+    shouldPlayInBackground: true,
+    interruptionMode: 'doNotMix',
+  })
+    .then(() => {
+      isAudioConfigured = true;
+    })
+    .catch(() => {
+      // Allow retry on next call if audio mode setup failed transiently
+    })
+    .finally(() => {
+      audioConfigPromise = null;
     });
-    isAudioConfigured = true;
-  } catch {
-    // Ignore audio mode configuration errors gracefully
-  }
+
+  return audioConfigPromise;
 }
 
 /**
- * Pre-warms the audio mode during the preparation countdown.
- * Strictly guarantees ZERO sound playback during the 3-second countdown.
+ * Pre-warms the audio engine during the 3-second preparation countdown.
+ * Strictly guarantees ZERO sound playback during the countdown, pre-loads the asset,
+ * and sets native volume to 0.00 ahead of time to eliminate any initial audio pops or delays.
  */
-export function prepareZenBreathscape() {
+export function prepareZenBreathscape(): number {
+  breathOwnerToken += 1;
   try {
     void configureAudioMode();
     isSessionActive = false;
     isSlowDownActive = false;
+    isBreathPaused = false;
+    suppressAutoPauseUntilMs = 0;
+    suppressAutoResumeUntilMs = 0;
     currentAudioVolume = 0;
+    currentTargetVolume = ZEN_AUDIO_LEVELS.INHALE_PEAK;
+    currentBreathPhaseKind = 'inhale';
+    currentPhaseTotalSeconds = 4;
     clearFade();
-    if (soundPlayer) {
-      soundPlayer.volume = 0;
-      soundPlayer.pause();
+
+    if (!soundPlayer) {
+      soundPlayer = createAudioPlayer(BREATH_AMBIENT_ASSET, {
+        keepAudioSessionActive: true,
+      });
+      soundPlayer.loop = true;
+    }
+    soundPlayer.volume = 0;
+    soundPlayer.pause();
+    try {
+      void soundPlayer.seekTo(0);
+    } catch {
+      // Ignore seek errors before player finishes loading
+    }
+    setupStatusListener(soundPlayer);
+  } catch {
+    // Graceful fallback
+  }
+  return breathOwnerToken;
+}
+
+let statusSubscription: { remove: () => void } | null = null;
+
+function syncBreathLockScreenControls(active: boolean) {
+  if (!soundPlayer || !canUseLockScreenControls()) return;
+  try {
+    if (active && !isMutedGlobal) {
+      soundPlayer.setActiveForLockScreen(
+        true,
+        {
+          title: 'Breathing Practice',
+          artist: 'CalmMind',
+        },
+        {
+          showSeekForward: false,
+          showSeekBackward: false,
+        }
+      );
+    } else {
+      soundPlayer.setActiveForLockScreen(false);
     }
   } catch {
     // Graceful fallback
   }
 }
 
-let statusSubscription: { remove: () => void } | null = null;
-
 function setupStatusListener(player: AudioPlayer) {
   if (statusSubscription) return;
   try {
     statusSubscription = player.addListener('playbackStatusUpdate', (status) => {
-      if (!isSessionActive || isSlowDownActive) return;
+      if (!isSessionActive || isSlowDownActive || player !== soundPlayer) return;
 
-      // Non-intrusive safety net: if playback finished or stalled while session is active
-      if (
-        status.didJustFinish ||
-        (!status.playing && isSessionActive && !isMutedGlobal && !isSlowDownActive)
-      ) {
+      // Seamless loop safety net: only resume if stopped and not looping natively
+      if (status.didJustFinish && !status.playing && !isBreathPaused && !isMutedGlobal) {
         try {
-          player.seekTo(0);
+          suppressAutoPauseUntilMs = Date.now() + 900;
+          player.loop = true;
+          player.volume = currentAudioVolume;
           player.play();
         } catch {
           // ignore
+        }
+        return;
+      }
+
+      // Bidirectional remote media controls for breathing session (lockscreen / bluetooth headsets)
+      // Guard against startup transitions, unloaded metadata, loop boundaries, and our own de-click fades
+      const now = Date.now();
+      if (
+        breathPlaybackListener &&
+        !isMutedGlobal &&
+        status.isLoaded &&
+        !status.didJustFinish &&
+        !status.isBuffering
+      ) {
+        const isNearLoopBoundary =
+          status.duration > 1 && status.currentTime >= status.duration - 0.35;
+
+        if (
+          !status.playing &&
+          !isBreathPaused &&
+          !isNearLoopBoundary &&
+          now >= suppressAutoPauseUntilMs
+        ) {
+          isBreathPaused = true;
+          breathPlaybackListener(false);
+        } else if (
+          status.playing &&
+          isBreathPaused &&
+          now >= suppressAutoResumeUntilMs
+        ) {
+          isBreathPaused = false;
+          breathPlaybackListener(true);
         }
       }
     });
@@ -174,50 +429,85 @@ function setupStatusListener(player: AudioPlayer) {
 }
 
 /**
- * Starts the relaxing background sound slowly and gently from absolute 0.00 silence
- * when the first inhale begins (after preparation countdown concludes).
+ * Starts the relaxing background sound cleanly from 0.000 right as the first inhale opens,
+ * locked to the expanding circle's bezier motion and synced with ExoPlayer startup.
  */
 export function startZenBreathscape(options?: {
   isMuted?: boolean;
   firstPhaseSeconds?: number;
+  isPartialInhale?: boolean;
 }) {
   try {
-    void configureAudioMode();
     isSessionActive = true;
+    isBreathPaused = false;
     isMutedGlobal = !!options?.isMuted;
     isSlowDownActive = false;
-    currentTargetVolume = ZEN_AUDIO_LEVELS.INHALE_PEAK;
+
+    const firstTarget = options?.isPartialInhale
+      ? ZEN_AUDIO_LEVELS.INHALE_MID
+      : ZEN_AUDIO_LEVELS.INHALE_PEAK;
+    currentTargetVolume = firstTarget;
+    currentBreathPhaseKind = 'inhale';
+    currentPhaseTotalSeconds = options?.firstPhaseSeconds ?? 4;
 
     if (!soundPlayer) {
-      soundPlayer = createAudioPlayer(RELAX_SOUND_ASSET);
+      soundPlayer = createAudioPlayer(BREATH_AMBIENT_ASSET, {
+        keepAudioSessionActive: true,
+      });
+      soundPlayer.loop = true;
     }
-    soundPlayer.loop = true;
     setupStatusListener(soundPlayer);
-
     clearFade();
 
+    soundPlayer.volume = 0;
+    currentAudioVolume = 0;
+
     if (isMutedGlobal) {
+      suppressAutoResumeUntilMs = Date.now() + 450;
+      soundPlayer.pause();
+      syncBreathLockScreenControls(false);
+      return;
+    }
+
+    const sessionGen = fadeGeneration;
+    const introDurationMs = Math.max(
+      1000,
+      (options?.firstPhaseSeconds ?? 4) * 1000
+    );
+
+    const beginPlayback = () => {
+      if (
+        !isSessionActive ||
+        isBreathPaused ||
+        isMutedGlobal ||
+        isSlowDownActive ||
+        !soundPlayer ||
+        fadeGeneration !== sessionGen
+      ) {
+        return;
+      }
+
+      suppressAutoPauseUntilMs = Date.now() + 900;
+      syncBreathLockScreenControls(true);
       soundPlayer.volume = 0;
       currentAudioVolume = 0;
-    } else {
-      // Guaranteed to start at absolute 0.00 volume (complete silence)
-      soundPlayer.volume = 0;
-      currentAudioVolume = 0;
-      soundPlayer.seekTo(0);
       soundPlayer.play();
 
-      // Slow, gradual fade-in across the full duration of the first inhale
-      const introDurationMs = Math.max(
-        2500,
-        (options?.firstPhaseSeconds ?? 4) * 1000
-      );
       rampVolume(
         soundPlayer,
         0,
-        ZEN_AUDIO_LEVELS.INHALE_PEAK,
+        firstTarget,
         introDurationMs,
-        'inhale'
+        'inhale',
+        undefined,
+        true
       );
+    };
+
+    if (isAudioConfigured) {
+      beginPlayback();
+    } else {
+      void configureAudioMode().then(beginPlayback);
     }
   } catch {
     // Graceful fallback
@@ -228,81 +518,118 @@ export type BreathModulationOptions = {
   phaseLabel: string;
   durationSeconds: number;
   isHoldAfterExhale?: boolean;
+  isFinalPhase?: boolean;
+  isPartialInhale?: boolean;
 };
 
 /**
- * Dynamically modulates ambient volume to mirror the breath:
- * - Inhale: gradual, organic swell from trough up to 0.70 peak
- * - Hold: rock-solid sustained plateau without any drifting
- * - Exhale: smooth gradual decrescendo slowing down to 0.18 trough
+ * Dynamically modulates ambient volume to match breathing flow across all techniques:
+ * - Inhale: gentle equal-dB cosine S-curve glide up to 0.20 peak (0.15 mid on "Inhale +")
+ * - Hold: rock-solid steady sustained plateau on the RMS-leveled bed
+ * - Exhale: smooth equal-dB cosine release down to 0.09 soft resting floor
+ * - Final Exhale: progressively eases down to silence
  */
 export function modulateZenBreathscapePhase({
   phaseLabel,
   durationSeconds,
   isHoldAfterExhale = false,
+  isFinalPhase = false,
+  isPartialInhale = false,
 }: BreathModulationOptions) {
-  if (!isSessionActive || isSlowDownActive || isMutedGlobal || !soundPlayer) {
+  if (!isSessionActive || isSlowDownActive || !soundPlayer) {
     return;
   }
 
-  // Ensure player is actively playing (auto-resumes if track was interrupted or reached end)
-  if (!soundPlayer.playing && !isMutedGlobal) {
+  const durationMs = Math.max(500, durationSeconds * 1000);
+  const normalized = phaseLabel.toLowerCase();
+  currentPhaseTotalSeconds = Math.max(0.5, durationSeconds);
+
+  if (isFinalPhase) {
+    currentBreathPhaseKind = 'exhale';
+    currentTargetVolume = 0;
+    if (!isMutedGlobal && !isBreathPaused) {
+      slowDownZenBreathscape(durationMs);
+    }
+    return;
+  }
+
+  let nextTarget = currentTargetVolume;
+  let rampMode: RampMode = 'smooth';
+  let rampDurationMs = durationMs;
+
+  if (normalized.includes('hold')) {
+    currentBreathPhaseKind = 'hold';
+    nextTarget = isHoldAfterExhale
+      ? ZEN_AUDIO_LEVELS.HOLD_EMPTY
+      : ZEN_AUDIO_LEVELS.HOLD_FULL;
+    rampMode = 'smooth';
+    rampDurationMs = 320;
+  } else if (normalized.includes('inhale')) {
+    currentBreathPhaseKind = 'inhale';
+    nextTarget = isPartialInhale
+      ? ZEN_AUDIO_LEVELS.INHALE_MID
+      : ZEN_AUDIO_LEVELS.INHALE_PEAK;
+    rampMode = 'inhale';
+  } else if (normalized.includes('exhale')) {
+    currentBreathPhaseKind = 'exhale';
+    nextTarget = ZEN_AUDIO_LEVELS.EXHALE_TROUGH;
+    rampMode = 'exhale';
+  } else {
+    return;
+  }
+
+  currentTargetVolume = nextTarget;
+
+  // Still track target/phase while muted/paused so unmuting or resuming matches the live phase
+  if (isMutedGlobal || isBreathPaused) {
+    return;
+  }
+
+  const needsStartupWait = !soundPlayer.playing;
+  if (needsStartupWait) {
     try {
+      suppressAutoPauseUntilMs = Date.now() + 900;
+      soundPlayer.loop = true;
+      soundPlayer.volume = currentAudioVolume;
       soundPlayer.play();
     } catch {
       // ignore
     }
   }
 
-  const durationMs = Math.max(500, durationSeconds * 1000);
-  const normalized = phaseLabel.toLowerCase();
-
-  if (normalized.includes('hold')) {
-    // STILLNESS: Freeze / sustain at peak or trough without any drifting!
-    const holdTarget = isHoldAfterExhale
-      ? ZEN_AUDIO_LEVELS.HOLD_EMPTY
-      : ZEN_AUDIO_LEVELS.HOLD_FULL;
-    currentTargetVolume = holdTarget;
-    // Gentle 150ms ease to target to eliminate any click/step
-    rampVolume(
-      soundPlayer,
-      currentAudioVolume,
-      holdTarget,
-      150,
-      'smooth'
-    );
-    return;
-  }
-
-  if (normalized.includes('inhale')) {
-    currentTargetVolume = ZEN_AUDIO_LEVELS.INHALE_PEAK;
-    rampVolume(
-      soundPlayer,
-      currentAudioVolume,
-      ZEN_AUDIO_LEVELS.INHALE_PEAK,
-      durationMs,
-      'inhale'
-    );
-  } else if (normalized.includes('exhale')) {
-    currentTargetVolume = ZEN_AUDIO_LEVELS.EXHALE_TROUGH;
-    rampVolume(
-      soundPlayer,
-      currentAudioVolume,
-      ZEN_AUDIO_LEVELS.EXHALE_TROUGH,
-      durationMs,
-      'exhale'
-    );
-  }
+  rampVolume(
+    soundPlayer,
+    currentAudioVolume,
+    nextTarget,
+    rampDurationMs,
+    rampMode,
+    undefined,
+    needsStartupWait && currentAudioVolume < 0.002
+  );
 }
 
 /**
- * Pauses background sound with a soft 300ms fade-out.
+ * De-clicks and pauses background sound smoothly.
  */
 export function pauseZenBreathscape() {
+  isBreathPaused = true;
+  suppressAutoResumeUntilMs = Date.now() + 450;
+  clearFade();
   try {
     if (soundPlayer && isSessionActive) {
-      rampVolume(soundPlayer, currentAudioVolume, 0, 300, 'slow-out', () => {
-        soundPlayer?.pause();
+      if (!soundPlayer.playing || currentAudioVolume < 0.005) {
+        soundPlayer.volume = 0;
+        currentAudioVolume = 0;
+        soundPlayer.pause();
+        return;
+      }
+      rampVolume(soundPlayer, currentAudioVolume, 0, 80, 'slow-out', () => {
+        if (!isBreathPaused && isSessionActive) return;
+        try {
+          soundPlayer?.pause();
+        } catch {
+          // ignore
+        }
       });
     }
   } catch {
@@ -311,13 +638,58 @@ export function pauseZenBreathscape() {
 }
 
 /**
- * Resumes background sound with a soft 1.0-second fade back to the current phase target.
+ * Resumes background sound softly along the remaining fraction of the active breath phase.
  */
-export function resumeZenBreathscape() {
+export function resumeZenBreathscape(options?: { remainingSeconds?: number }) {
+  isBreathPaused = false;
+  clearFade();
   try {
     if (soundPlayer && isSessionActive && !isMutedGlobal) {
+      if (isSlowDownActive || currentTargetVolume < 0.002) {
+        soundPlayer.pause();
+        return;
+      }
+
+      const startVol = soundPlayer.playing ? currentAudioVolume : 0;
+      suppressAutoPauseUntilMs = Date.now() + 900;
+      soundPlayer.loop = true;
+      soundPlayer.volume = startVol;
+      currentAudioVolume = startVol;
+      syncBreathLockScreenControls(true);
       soundPlayer.play();
-      rampVolume(soundPlayer, currentAudioVolume, currentTargetVolume, 1000, 'inhale');
+
+      const remainingSec = options?.remainingSeconds ?? currentPhaseTotalSeconds;
+      const remainingMs = Math.max(400, remainingSec * 1000);
+
+      let resumeMode: RampMode = 'smooth';
+      let resumeDurationMs = 420;
+      let resumeEntryFloor: number | undefined;
+
+      if (currentBreathPhaseKind === 'inhale') {
+        resumeMode = 'inhale';
+        resumeDurationMs = remainingMs;
+      } else if (currentBreathPhaseKind === 'exhale') {
+        resumeMode = 'exhale';
+        resumeDurationMs = remainingMs;
+        const fracLeft = Math.max(
+          0.15,
+          Math.min(1, remainingSec / Math.max(0.5, currentPhaseTotalSeconds))
+        );
+        resumeEntryFloor =
+          ZEN_AUDIO_LEVELS.EXHALE_TROUGH *
+          Math.pow(ZEN_AUDIO_LEVELS.INHALE_PEAK / ZEN_AUDIO_LEVELS.EXHALE_TROUGH, fracLeft);
+      }
+
+      rampVolume(
+        soundPlayer,
+        startVol,
+        currentTargetVolume,
+        resumeDurationMs,
+        resumeMode,
+        undefined,
+        startVol < 0.002,
+        resumeEntryFloor
+      );
     }
   } catch {
     // Graceful fallback
@@ -325,19 +697,55 @@ export function resumeZenBreathscape() {
 }
 
 /**
- * Toggles or updates mute state with smooth volume transitions.
+ * Toggles or updates mute state with smooth volume transitions while respecting pause state.
  */
 export function setZenBreathscapeMuted(isMuted: boolean) {
   isMutedGlobal = isMuted;
   try {
     if (soundPlayer && isSessionActive) {
       if (isMuted) {
+        suppressAutoResumeUntilMs = Date.now() + 450;
+        syncBreathLockScreenControls(false);
+        if (!soundPlayer.playing && currentAudioVolume < 0.005) {
+          clearFade();
+          soundPlayer.volume = 0;
+          currentAudioVolume = 0;
+          soundPlayer.pause();
+          return;
+        }
         rampVolume(soundPlayer, currentAudioVolume, 0, 250, 'slow-out', () => {
-          soundPlayer?.pause();
+          if (!isMutedGlobal && !isBreathPaused) return;
+          try {
+            if (soundPlayer) {
+              soundPlayer.volume = 0;
+              soundPlayer.pause();
+            }
+          } catch {
+            // ignore
+          }
         });
       } else {
+        if (isBreathPaused || isSlowDownActive || currentTargetVolume < 0.002) {
+          return;
+        }
+        const startVol = soundPlayer.playing ? currentAudioVolume : 0;
+        suppressAutoPauseUntilMs = Date.now() + 900;
+        syncBreathLockScreenControls(true);
+        soundPlayer.loop = true;
+        soundPlayer.volume = startVol;
+        currentAudioVolume = startVol;
         soundPlayer.play();
-        rampVolume(soundPlayer, currentAudioVolume, currentTargetVolume, 1000, 'inhale');
+        const unmuteMode: RampMode =
+          currentBreathPhaseKind === 'inhale' ? 'inhale' : 'smooth';
+        rampVolume(
+          soundPlayer,
+          startVol,
+          currentTargetVolume,
+          650,
+          unmuteMode,
+          undefined,
+          startVol < 0.002
+        );
       }
     }
   } catch {
@@ -350,21 +758,30 @@ export function setZenBreathscapeMuted(isMuted: boolean) {
  * during the final breathing phase leading right up to session completion.
  */
 export function slowDownZenBreathscape(
-  durationMs: number = 3500,
+  durationMs: number = 3000,
   onComplete?: () => void
 ) {
   isSlowDownActive = true;
   try {
-    if (soundPlayer && isSessionActive && !isMutedGlobal) {
-      const dissolveDuration = Math.max(3000, durationMs);
+    if (soundPlayer && isSessionActive && !isMutedGlobal && !isBreathPaused) {
+      const dissolveDuration = Math.max(800, durationMs);
       rampVolume(
         soundPlayer,
         currentAudioVolume,
         0,
         dissolveDuration,
-        'slow-out',
+        'exhale',
         () => {
-          soundPlayer?.pause();
+          try {
+            if (soundPlayer) {
+              soundPlayer.volume = 0;
+              currentAudioVolume = 0;
+              soundPlayer.pause();
+            }
+          } catch {
+            // ignore
+          }
+          syncBreathLockScreenControls(false);
           onComplete?.();
         }
       );
@@ -385,12 +802,19 @@ export const slowDownAndStopZenBreathscape = slowDownZenBreathscape;
  * Immediately silences and halts the background sound with 0 latency.
  * Guaranteed zero audio playing when the completion popup appears.
  */
-export function stopZenBreathscapeImmediately() {
+export function stopZenBreathscapeImmediately(ownerToken?: number) {
+  if (ownerToken !== undefined && ownerToken !== breathOwnerToken) {
+    return;
+  }
   clearFade();
   isSessionActive = false;
   isSlowDownActive = false;
+  isBreathPaused = false;
+  suppressAutoPauseUntilMs = 0;
+  suppressAutoResumeUntilMs = 0;
   try {
     if (soundPlayer) {
+      syncBreathLockScreenControls(false);
       soundPlayer.volume = 0;
       currentAudioVolume = 0;
       soundPlayer.pause();
@@ -400,20 +824,20 @@ export function stopZenBreathscapeImmediately() {
   }
 }
 
-/**
- * Graceful completion stop alias.
- */
-export function playClosingGong() {
-  stopZenBreathscapeImmediately();
-}
 
 /**
  * Releases native audio player to free memory when leaving the session screen.
  */
-export function releaseZenBreathscape() {
+export function releaseZenBreathscape(ownerToken?: number) {
+  if (ownerToken !== undefined && ownerToken !== breathOwnerToken) {
+    return;
+  }
   clearFade();
   isSessionActive = false;
   isSlowDownActive = false;
+  isBreathPaused = false;
+  suppressAutoPauseUntilMs = 0;
+  suppressAutoResumeUntilMs = 0;
   if (statusSubscription) {
     try {
       statusSubscription.remove();
@@ -424,19 +848,765 @@ export function releaseZenBreathscape() {
   }
   if (soundPlayer) {
     try {
+      if (canUseLockScreenControls()) {
+        soundPlayer.setActiveForLockScreen(false);
+      }
       soundPlayer.volume = 0;
-      currentAudioVolume = 0;
-      soundPlayer.pause();
-      soundPlayer.release();
     } catch {
       // ignore
     }
+    currentAudioVolume = 0;
+    disposePlayer(soundPlayer);
     soundPlayer = null;
   }
 }
 
-// Clean no-ops to eliminate any extra synthetic sound effects
+let bellPlayer: AudioPlayer | null = null;
+let bellPlaybackGeneration = 0;
+
+/**
+ * Pre-warms the singing bowl player during the 3-second countdown so the opening
+ * bell triggers with zero loading latency right on the exact beat at 0:00.
+ */
+export function prepareSingingBowl() {
+  try {
+    bellPlaybackGeneration += 1;
+    void configureAudioMode();
+    if (!bellPlayer) {
+      bellPlayer = createAudioPlayer(SINGING_BOWL_ASSET, {
+        keepAudioSessionActive: true,
+      });
+      bellPlayer.loop = false;
+    }
+    bellPlayer.volume = 0;
+    bellPlayer.pause();
+    void bellPlayer.seekTo(0);
+  } catch {
+    // Graceful fallback
+  }
+}
+
+/**
+ * Plays the warm felt-mallet Tibetan Singing Bowl bell.
+ * Used for session start and closing so meditators with closed eyes
+ * hear a gentle, non-startling cue at the exact right moment.
+ */
+export function playSingingBowl(volume = 0.50) {
+  const myGen = ++bellPlaybackGeneration;
+  const clampedVol = Math.max(0, Math.min(1, volume));
+
+  const triggerPlayback = async () => {
+    try {
+      if (!isAudioConfigured) {
+        await configureAudioMode();
+      }
+      if (myGen !== bellPlaybackGeneration) return;
+
+      if (!bellPlayer) {
+        bellPlayer = createAudioPlayer(SINGING_BOWL_ASSET, {
+          keepAudioSessionActive: true,
+        });
+        bellPlayer.loop = false;
+      } else {
+        bellPlayer.pause();
+      }
+
+      if (bellPlayer.currentTime > 0.05) {
+        await bellPlayer.seekTo(0);
+      }
+      if (myGen !== bellPlaybackGeneration || !bellPlayer) return;
+
+      bellPlayer.volume = clampedVol;
+      bellPlayer.play();
+    } catch {
+      // Graceful fallback
+    }
+  };
+
+  void triggerPlayback();
+}
+
+export function playOpeningBell() {
+  playSingingBowl(0.30);
+}
+
+export function playClosingGong() {
+  playSingingBowl(0.34);
+}
+
+export function stopSingingBowl() {
+  bellPlaybackGeneration += 1;
+  try {
+    if (bellPlayer) {
+      bellPlayer.volume = 0;
+      bellPlayer.pause();
+    }
+  } catch {
+    // ignore
+  }
+}
+
+// Clean no-ops for breath wave
 export function playBreathWave(_phase?: 'inhale' | 'hold' | 'exhale') {}
-export function playOpeningBell() {}
 export function playZenChime(_type?: string) {}
 export const releaseZenChimes = releaseZenBreathscape;
+
+// ── Meditation Ambient Soundscape Manager (Isolated State & Loop Watchdog) ──
+export const MEDITATION_AUDIO_LEVELS = {
+  BASELINE: 0.14, // Quiet ambient cushion in stillness gaps (~ -39.7 dBFS, ~14.3 dB below voice)
+  DUCKED: 0.09,   // Whisper-soft vocal bed (~ -43.5 dBFS, ~18.2 dB below 0.50 voice)
+} as const;
+
+let meditationPlayer: AudioPlayer | null = null;
+let meditationStatusSub: { remove: () => void } | null = null;
+let meditationWatchdog: ReturnType<typeof setInterval> | null = null;
+let meditationFadeInterval: ReturnType<typeof setInterval> | null = null;
+let meditationFadeGen = 0;
+let meditationStartGen = 0;
+let meditationCurrentVolume = 0;
+let isMeditationSessionActive = false;
+let isMeditationPreRoll = false;
+let isMeditationPaused = false;
+let isMeditationClosingFade = false;
+let meditationBaselineVolume: number = MEDITATION_AUDIO_LEVELS.BASELINE;
+let isMeditationDucked = false;
+let suppressMedAutoPauseUntilMs = 0;
+let suppressMedAutoResumeUntilMs = 0;
+
+function clearMeditationFade() {
+  meditationFadeGen += 1;
+  if (meditationFadeInterval) {
+    clearInterval(meditationFadeInterval);
+    meditationFadeInterval = null;
+  }
+}
+
+function stopMeditationWatchdog() {
+  if (meditationWatchdog) {
+    clearInterval(meditationWatchdog);
+    meditationWatchdog = null;
+  }
+}
+
+function detachMeditationListener() {
+  if (meditationStatusSub) {
+    try {
+      meditationStatusSub.remove();
+    } catch {
+      // ignore
+    }
+    meditationStatusSub = null;
+  }
+}
+
+function getMeditationTargetVolume(): number {
+  return isMeditationDucked
+    ? Math.min(meditationBaselineVolume, MEDITATION_AUDIO_LEVELS.DUCKED)
+    : meditationBaselineVolume;
+}
+
+function rampMeditationVolume(
+  fromVolume: number,
+  toVolume: number,
+  durationMs: number,
+  onComplete?: () => void,
+  waitForPlayback: boolean = false,
+) {
+  clearMeditationFade();
+  const player = meditationPlayer;
+  if (!player) {
+    onComplete?.();
+    return;
+  }
+
+  const clampedFrom = Math.max(0, Math.min(1, fromVolume));
+  const clampedTo = Math.max(0, Math.min(1, toVolume));
+
+  if (durationMs <= 0 || Math.abs(clampedFrom - clampedTo) < 0.002) {
+    player.volume = clampedTo;
+    meditationCurrentVolume = clampedTo;
+    onComplete?.();
+    return;
+  }
+
+  const intervalTime = durationMs <= 300 ? 20 : 40;
+  const gen = meditationFadeGen;
+  let hasPlaybackStarted = !waitForPlayback;
+  let settleHoldDone = !waitForPlayback;
+  let waitTicks = 0;
+  const maxWaitTicks = 8;
+  let rampStartMs = Date.now();
+  let remainingDurationMs = durationMs;
+  let lastWrittenVolume = clampedFrom;
+
+  player.volume = clampedFrom;
+  meditationCurrentVolume = clampedFrom;
+
+  meditationFadeInterval = setInterval(() => {
+    if (gen !== meditationFadeGen || player !== meditationPlayer) {
+      return;
+    }
+
+    if (!hasPlaybackStarted) {
+      if (player.playing || waitTicks >= maxWaitTicks) {
+        hasPlaybackStarted = true;
+        return;
+      }
+      waitTicks += 1;
+      try {
+        player.volume = clampedFrom;
+        meditationCurrentVolume = clampedFrom;
+      } catch {
+        clearMeditationFade();
+      }
+      return;
+    }
+
+    if (!settleHoldDone) {
+      settleHoldDone = true;
+      rampStartMs = Date.now();
+      const waitedMs = (waitTicks + 1) * intervalTime;
+      remainingDurationMs = Math.max(Math.min(durationMs, 400), durationMs - waitedMs);
+    }
+
+    const elapsedMs = Date.now() - rampStartMs;
+    const progress = Math.min(1, elapsedMs / Math.max(1, remainingDurationMs));
+    const current = Math.max(
+      0,
+      Math.min(
+        1,
+        computePerceptualVolume(
+          clampedFrom,
+          clampedTo,
+          progress,
+          'smooth',
+          elapsedMs,
+          remainingDurationMs,
+          clampedFrom < 0.002 && clampedTo >= 0.002 ? Math.min(clampedTo, 0.03) : undefined
+        )
+      )
+    );
+
+    try {
+      meditationCurrentVolume = current;
+      if (progress >= 1 || Math.abs(current - lastWrittenVolume) >= 0.0004) {
+        player.volume = current;
+        lastWrittenVolume = current;
+      }
+
+      if (progress >= 1) {
+        clearMeditationFade();
+        player.volume = clampedTo;
+        meditationCurrentVolume = clampedTo;
+        onComplete?.();
+      }
+    } catch {
+      clearMeditationFade();
+    }
+  }, intervalTime);
+}
+
+function ensureMeditationPlaying(fromWatchdog = false) {
+  if (!meditationPlayer || !isMeditationSessionActive || isMeditationPaused || isMeditationClosingFade) {
+    return;
+  }
+  try {
+    meditationPlayer.loop = true;
+    if (!meditationPlayer.playing) {
+      // Watchdog only rescues missed track-end loops, never overriding mid-track OS audio focus pauses (e.g. phone calls)
+      if (fromWatchdog) {
+        const atTrackEnd =
+          meditationPlayer.duration > 1 &&
+          meditationPlayer.currentTime >= meditationPlayer.duration - 0.8;
+        if (!atTrackEnd) return;
+      }
+      suppressMedAutoPauseUntilMs = Date.now() + 900;
+      meditationPlayer.volume = meditationFadeInterval
+        ? meditationCurrentVolume
+        : getMeditationTargetVolume();
+      meditationPlayer.play();
+    }
+  } catch {
+    // Graceful fallback
+  }
+}
+
+export function isZenMeditationSoundscapeActive(): boolean {
+  return isMeditationSessionActive;
+}
+
+function attachMeditationLoopSafety(player: AudioPlayer) {
+  detachMeditationListener();
+  try {
+    meditationStatusSub = player.addListener('playbackStatusUpdate', (status) => {
+      if (!isMeditationSessionActive || player !== meditationPlayer) {
+        return;
+      }
+
+      // During closing dissolve, still drive wall-clock tick to completion while skipping loop rescue/auto-pause
+      if (isMeditationClosingFade) {
+        if (status.isLoaded && status.playing && !isMeditationPaused) {
+          meditationTickListener?.();
+        }
+        return;
+      }
+
+      // If the track finished and for any reason did not loop natively, resume cleanly
+      if (status.didJustFinish && !status.playing && !isMeditationPaused) {
+        try {
+          suppressMedAutoPauseUntilMs = Date.now() + 900;
+          player.loop = true;
+          player.volume = meditationCurrentVolume || getMeditationTargetVolume();
+          player.play();
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      // Bidirectional remote media controls (lockscreen notification & bluetooth headsets)
+      // Guard against startup, unloaded state, loop boundaries, and our own de-click fades
+      const now = Date.now();
+      if (status.isLoaded && !status.didJustFinish && !status.isBuffering) {
+        const isNearLoopBoundary =
+          status.duration > 1 && status.currentTime >= status.duration - 0.35;
+
+        if (
+          !status.playing &&
+          !isMeditationPaused &&
+          !isNearLoopBoundary &&
+          now >= suppressMedAutoPauseUntilMs
+        ) {
+          isMeditationPaused = true;
+          meditationPlaybackListener?.(false);
+        } else if (
+          status.playing &&
+          isMeditationPaused &&
+          now >= suppressMedAutoResumeUntilMs
+        ) {
+          isMeditationPaused = false;
+          meditationPlaybackListener?.(true);
+        }
+      }
+
+      // Native playback-driven heartbeat keeps cues & closing bell on-time even when screen is off
+      if (status.isLoaded && status.playing && !isMeditationPaused) {
+        meditationTickListener?.();
+      }
+    });
+  } catch {
+    // Watchdog below covers platforms where listener is unavailable
+  }
+
+  stopMeditationWatchdog();
+  meditationWatchdog = setInterval(() => {
+    ensureMeditationPlaying(true);
+  }, 5000);
+}
+
+function disposeMeditationPlayer() {
+  if (!meditationPlayer) return;
+  try {
+    if (canUseLockScreenControls()) {
+      meditationPlayer.setActiveForLockScreen(false);
+    }
+  } catch {
+    // ignore
+  }
+  disposePlayer(meditationPlayer);
+  meditationPlayer = null;
+}
+
+/**
+ * Instantiates the looping meditation AudioPlayer, binds lockscreen controls / ForegroundService,
+ * and starts muted or silent playback if not paused. Caller must guard async readiness first.
+ */
+function startConfiguredMeditationPlayer(sessionTitle?: string) {
+  meditationPlayer = createAudioPlayer(MEDITATION_SOUND_ASSET, {
+    keepAudioSessionActive: true,
+    updateInterval: 500,
+  });
+  meditationPlayer.loop = true;
+  meditationPlayer.volume = 0;
+  meditationCurrentVolume = 0;
+  try {
+    void meditationPlayer.seekTo(0);
+  } catch {
+    // ignore initial seek error before load
+  }
+  attachMeditationLoopSafety(meditationPlayer);
+  if (canUseLockScreenControls()) {
+    try {
+      meditationPlayer.setActiveForLockScreen(
+        true,
+        {
+          title: sessionTitle ?? 'Meditation',
+          artist: 'CalmMind',
+        },
+        {
+          showSeekForward: false,
+          showSeekBackward: false,
+        }
+      );
+    } catch {
+      // Graceful fallback if lock-screen controls are unavailable
+    }
+  }
+
+  if (isMeditationPaused || isMeditationClosingFade) {
+    return;
+  }
+
+  suppressMedAutoPauseUntilMs = Date.now() + 900;
+  meditationPlayer.play();
+}
+
+export function prepareZenMeditationSoundscape(options?: {
+  sessionTitle?: string;
+  prewarmForeground?: boolean;
+}): number {
+  meditationOwnerToken += 1;
+  meditationStartGen += 1;
+  const prepOwner = meditationOwnerToken;
+  const prepStartGen = meditationStartGen;
+  try {
+    prepareSingingBowl();
+    isMeditationPaused = false;
+    isMeditationClosingFade = false;
+    isMeditationDucked = false;
+    meditationBaselineVolume = 0;
+    suppressMedAutoPauseUntilMs = 0;
+    suppressMedAutoResumeUntilMs = 0;
+    meditationCurrentVolume = 0;
+    clearMeditationFade();
+    stopMeditationWatchdog();
+
+    if (!options?.prewarmForeground) {
+      isMeditationSessionActive = false;
+      isMeditationPreRoll = false;
+      void configureAudioMode();
+      if (meditationPlayer) {
+        meditationPlayer.volume = 0;
+        meditationPlayer.pause();
+      }
+      return meditationOwnerToken;
+    }
+
+    // Silently start the media player + ForegroundService immediately when Begin is tapped
+    // (guaranteed foreground), so locking the phone even within the 3s prep countdown keeps audio alive.
+    isMeditationSessionActive = true;
+    isMeditationPreRoll = true;
+    detachMeditationListener();
+    disposeMeditationPlayer();
+
+    const beginSilentPreRoll = () => {
+      if (
+        !isMeditationSessionActive ||
+        !isMeditationPreRoll ||
+        prepOwner !== meditationOwnerToken ||
+        prepStartGen !== meditationStartGen
+      ) {
+        return;
+      }
+      startConfiguredMeditationPlayer(options?.sessionTitle);
+    };
+
+    if (isAudioConfigured) {
+      beginSilentPreRoll();
+    } else {
+      void configureAudioMode().then(beginSilentPreRoll);
+    }
+  } catch {
+    // Graceful fallback
+  }
+  return meditationOwnerToken;
+}
+
+export function startZenMeditationSoundscape(options?: {
+  soundscape?: SoundscapeId;
+  targetVolume?: number;
+  fadeInMs?: number;
+  sessionTitle?: string;
+  initiallyDucked?: boolean;
+}) {
+  try {
+    const soundscape = options?.soundscape ?? 'mist';
+    const isSilent = soundscape === 'silent';
+    const startOwner = meditationOwnerToken;
+    const reusePreRollPlayer =
+      isMeditationSessionActive && isMeditationPreRoll && !!meditationPlayer;
+
+    meditationStartGen += 1;
+    isMeditationSessionActive = true;
+    isMeditationPreRoll = false;
+    isMeditationPaused = false;
+    isMeditationClosingFade = false;
+    isMeditationDucked = !!options?.initiallyDucked;
+    meditationBaselineVolume = isSilent
+      ? 0
+      : (options?.targetVolume ?? MEDITATION_AUDIO_LEVELS.BASELINE);
+    clearMeditationFade();
+    const startGen = meditationFadeGen;
+
+    // Seamless transition from 3s silent pre-roll: keep existing player & ForegroundService alive
+    // without tearing down or restarting the lockscreen service (safe if locked during countdown).
+    if (reusePreRollPlayer && meditationPlayer) {
+      meditationPlayer.loop = true;
+      meditationPlayer.volume = meditationCurrentVolume;
+      try {
+        void meditationPlayer.seekTo(0);
+      } catch {
+        // ignore seek errors
+      }
+      if (!isMeditationPaused && !isMeditationClosingFade) {
+        suppressMedAutoPauseUntilMs = Date.now() + 900;
+        if (!meditationPlayer.playing) {
+          meditationPlayer.play();
+        }
+        const target = isSilent ? 0 : getMeditationTargetVolume();
+        if (!isSilent && target > 0.002) {
+          const fadeDuration = options?.fadeInMs ?? 4500;
+          rampMeditationVolume(
+            meditationCurrentVolume,
+            target,
+            fadeDuration,
+            undefined,
+            !meditationPlayer.playing,
+          );
+        }
+      }
+      return;
+    }
+
+    detachMeditationListener();
+    stopMeditationWatchdog();
+    disposeMeditationPlayer();
+
+    const beginMeditationPlayback = () => {
+      if (
+        !isMeditationSessionActive ||
+        startOwner !== meditationOwnerToken ||
+        startGen !== meditationFadeGen
+      ) {
+        return;
+      }
+
+      startConfiguredMeditationPlayer(options?.sessionTitle);
+      if (isMeditationPaused || isMeditationClosingFade) {
+        return;
+      }
+
+      const target = isSilent ? 0 : getMeditationTargetVolume();
+      if (!isSilent && target > 0.002) {
+        const fadeDuration = options?.fadeInMs ?? 4500;
+        rampMeditationVolume(0, target, fadeDuration, undefined, true);
+      }
+    };
+
+    if (isAudioConfigured) {
+      beginMeditationPlayback();
+    } else {
+      void configureAudioMode().then(beginMeditationPlayback);
+    }
+  } catch {
+    // Graceful fallback
+  }
+}
+
+export function duckZenMeditationSoundscape(
+  duckedVolume = MEDITATION_AUDIO_LEVELS.DUCKED,
+  durationMs = 1200,
+) {
+  const wasDucked = isMeditationDucked;
+  isMeditationDucked = true;
+  if (
+    !meditationPlayer ||
+    !isMeditationSessionActive ||
+    isMeditationPaused ||
+    meditationBaselineVolume === 0
+  ) {
+    return;
+  }
+  const target = Math.min(meditationBaselineVolume, duckedVolume);
+  if (
+    wasDucked &&
+    (meditationFadeInterval !== null || Math.abs(meditationCurrentVolume - target) < 0.002)
+  ) {
+    return;
+  }
+  try {
+    ensureMeditationPlaying();
+    rampMeditationVolume(meditationCurrentVolume, target, durationMs);
+  } catch {
+    // ignore
+  }
+}
+
+export function unduckZenMeditationSoundscape(
+  normalVolume?: number,
+  durationMs = 3200,
+) {
+  const wasDucked = isMeditationDucked;
+  isMeditationDucked = false;
+  if (
+    !meditationPlayer ||
+    !isMeditationSessionActive ||
+    isMeditationPaused ||
+    meditationBaselineVolume === 0
+  ) {
+    return;
+  }
+  const target = normalVolume ?? meditationBaselineVolume;
+  if (
+    !wasDucked &&
+    (meditationFadeInterval !== null || Math.abs(meditationCurrentVolume - target) < 0.002)
+  ) {
+    return;
+  }
+  try {
+    ensureMeditationPlaying();
+    rampMeditationVolume(meditationCurrentVolume, target, durationMs);
+  } catch {
+    // ignore
+  }
+}
+
+export function pauseZenMeditationSoundscape() {
+  if (!meditationPlayer || !isMeditationSessionActive) return;
+  isMeditationPaused = true;
+  suppressMedAutoResumeUntilMs = Date.now() + 450;
+  clearMeditationFade();
+  try {
+    if (!meditationPlayer.playing || meditationCurrentVolume < 0.005) {
+      meditationPlayer.volume = 0;
+      meditationCurrentVolume = 0;
+      meditationPlayer.pause();
+      return;
+    }
+    rampMeditationVolume(meditationCurrentVolume, 0, 80, () => {
+      if (!isMeditationPaused && isMeditationSessionActive) return;
+      try {
+        meditationPlayer?.pause();
+      } catch {
+        // ignore
+      }
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export function resumeZenMeditationSoundscape(targetVolume?: number) {
+  if (!meditationPlayer || !isMeditationSessionActive) return;
+  isMeditationPaused = false;
+  if (isMeditationClosingFade) {
+    meditationPlayer.pause();
+    return;
+  }
+  clearMeditationFade();
+  try {
+    if (targetVolume !== undefined) {
+      meditationBaselineVolume = targetVolume;
+    }
+    const target = getMeditationTargetVolume();
+    const startVol = meditationPlayer.playing ? meditationCurrentVolume : 0;
+    suppressMedAutoPauseUntilMs = Date.now() + 900;
+    meditationPlayer.loop = true;
+    meditationPlayer.volume = startVol;
+    meditationCurrentVolume = startVol;
+    meditationPlayer.play();
+    if (target > 0.002) {
+      rampMeditationVolume(startVol, target, 700, undefined, startVol < 0.002);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function fadeOutZenMeditationSoundscape(durationMs = 3500) {
+  if (!meditationPlayer || !isMeditationSessionActive) return;
+  isMeditationClosingFade = true;
+  stopMeditationWatchdog();
+  try {
+    rampMeditationVolume(meditationCurrentVolume, 0, durationMs, () => {
+      try {
+        if (meditationPlayer) {
+          meditationPlayer.volume = 0;
+          meditationCurrentVolume = 0;
+          meditationPlayer.pause();
+        }
+      } catch {
+        // ignore
+      }
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export function stopZenMeditationSoundscapeImmediately(ownerToken?: number) {
+  if (ownerToken !== undefined && ownerToken !== meditationOwnerToken) {
+    return;
+  }
+  clearMeditationFade();
+  stopMeditationWatchdog();
+  detachMeditationListener();
+  isMeditationSessionActive = false;
+  isMeditationPreRoll = false;
+  isMeditationPaused = false;
+  isMeditationClosingFade = false;
+  isMeditationDucked = false;
+  suppressMedAutoPauseUntilMs = 0;
+  suppressMedAutoResumeUntilMs = 0;
+  meditationCurrentVolume = 0;
+  try {
+    if (meditationPlayer) {
+      if (canUseLockScreenControls()) {
+        meditationPlayer.setActiveForLockScreen(false);
+      }
+      meditationPlayer.volume = 0;
+      meditationPlayer.pause();
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function releaseZenMeditationSoundscape(ownerToken?: number) {
+  if (ownerToken !== undefined && ownerToken !== meditationOwnerToken) {
+    return;
+  }
+  bellPlaybackGeneration += 1;
+  clearMeditationFade();
+  stopMeditationWatchdog();
+  detachMeditationListener();
+  isMeditationSessionActive = false;
+  isMeditationPreRoll = false;
+  isMeditationPaused = false;
+  isMeditationClosingFade = false;
+  isMeditationDucked = false;
+  suppressMedAutoPauseUntilMs = 0;
+  suppressMedAutoResumeUntilMs = 0;
+  meditationCurrentVolume = 0;
+  if (bellPlayer) {
+    try {
+      bellPlayer.volume = 0;
+    } catch {
+      // ignore
+    }
+    disposePlayer(bellPlayer);
+    bellPlayer = null;
+  }
+  if (meditationPlayer) {
+    try {
+      if (canUseLockScreenControls()) {
+        meditationPlayer.setActiveForLockScreen(false);
+      }
+      meditationPlayer.volume = 0;
+    } catch {
+      // ignore
+    }
+    disposePlayer(meditationPlayer);
+    meditationPlayer = null;
+  }
+}

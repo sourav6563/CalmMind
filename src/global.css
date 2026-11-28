@@ -28,43 +28,12 @@
     --font-display: Spline Sans, Inter, ui-sans-serif, system-ui, sans-serif;
     --font-serif: Georgia, 'Times New Roman', serif;
 
-    /* Legacy Zen palette tokens */
+    /* Warm Zen Cream tokens */
     --color-bg: #F7F5EE;
     --color-card: #FFFFFF;
     --color-text: #222522;
     --color-text-dim: #6B7068;
     --color-hairline: #EAE6DB;
     --color-sage: #4E7158;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --background: 147 13% 9%;
-      --foreground: 140 16% 93%;
-      --card: 142 10% 13%;
-      --card-foreground: 140 16% 93%;
-      --popover: 142 10% 13%;
-      --popover-foreground: 140 16% 93%;
-      --primary: 137 18% 44%;
-      --primary-foreground: 0 0% 100%;
-      --secondary: 147 13% 16%;
-      --secondary-foreground: 140 16% 93%;
-      --muted: 137 5% 57%;
-      --muted-foreground: 137 5% 57%;
-      --accent: 147 13% 16%;
-      --accent-foreground: 140 16% 93%;
-      --destructive: 356 46% 51%;
-      --destructive-foreground: 0 0% 100%;
-      --border: 147 10% 18%;
-      --input: 147 10% 18%;
-      --ring: 137 18% 44%;
-
-      --color-bg: #141A17;
-      --color-card: #1D2420;
-      --color-text: #EAF0EC;
-      --color-text-dim: #8B968E;
-      --color-hairline: rgba(255, 255, 255, 0.08);
-      --color-sage: #5E8569;
-    }
   }
 }

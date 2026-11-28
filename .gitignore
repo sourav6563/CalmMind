@@ -38,6 +38,14 @@ yarn-error.*
 
 example
 
+# archives and backups
+archive/
+
+# local mobile build artifacts
+*.apk
+*.aab
+*.ipa
+
 # generated native folders
 /ios
 /android

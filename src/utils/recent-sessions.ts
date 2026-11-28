@@ -12,7 +12,7 @@ export type RecentSessionItem = {
 
 /** Default starter practice for new installs when no session has been completed yet. */
 export const DEFAULT_RECENT_SESSION: RecentSessionItem = {
-  id: 'coherent',
+  id: 'calm',
   mode: 'breathe',
   timestamp: Date.now(),
 };

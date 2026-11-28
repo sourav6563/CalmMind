@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#F7F5EE">
+  <title>calmMind — Offline Breathing &amp; Meditation App</title>
+  <meta name="description" content="A quiet sanctuary for mindful breathing and meditation. 100% offline, free, ad-free, and private — zero accounts, zero tracking.">
+  <link rel="canonical" href="https://calmmind.live/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="calmMind">
+  <meta property="og:title" content="calmMind — Offline Breathing &amp; Meditation App">
+  <meta property="og:description" content="A quiet sanctuary for mindful breathing and meditation. 100% offline, free, ad-free, and private.">
+  <meta property="og:url" content="https://calmmind.live/">
+  <meta property="og:image" content="https://calmmind.live/logo-mark.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="calmMind — Offline Breathing &amp; Meditation App">
+  <meta name="twitter:description" content="100% offline, ad-free breathing and meditation companion.">
+  <meta name="twitter:image" content="https://calmmind.live/logo-mark.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "calmMind",
+    "operatingSystem": "Android",
+    "applicationCategory": "HealthApplication",
+    "url": "https://calmmind.live/",
+    "downloadUrl": "https://play.google.com/store/apps/details?id=com.sourav.calmmind",
+    "description": "An offline-first, ad-free breathing and meditation app featuring 4-7-8, Box Breathing, Physiological Sigh, Body Scan, Yoga Nidra, ambient soundscapes, and singing bowls.",
+    "author": {
+      "@type": "Person",
+      "name": "Sourav Mahato"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #F7F5EE;
+      --surface: #FBF9F4;
+      --border: #E5E0D5;
+      --ink: #222522;
+      --muted: #5C6259;
+      --sage: #4E7158;
+      --sage-hover: #3D5A45;
+      --sage-soft: rgba(78, 113, 88, 0.10);
+      --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      min-block-size: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg);
+      color: var(--ink);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    :where(a:any-link, button):focus-visible {
+      outline: 2px solid var(--sage);
+      outline-offset: 3px;
+      border-radius: 6px;
+    }
+
+    .container {
+      inline-size: 100%;
+      max-inline-size: 860px;
+      margin-inline: auto;
+      padding-inline: 24px;
+    }
+
+    /* ── Quiet Top Bar ───────────────────────────────────── */
+    header {
+      padding-block: 24px 12px;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: safe center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-block-size: 40px;
+      font-family: var(--font-serif);
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.2px;
+      color: var(--ink);
+    }
+
+    .brand img {
+      display: block;
+      inline-size: 26px;
+      block-size: 26px;
+      object-fit: contain;
+    }
+
+    nav ul {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    nav a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 36px;
+      padding-inline: 4px;
+      font-size: 14px;
+      color: var(--muted);
+      transition: color 0.2s ease;
+    }
+
+    nav a:hover {
+      color: var(--ink);
+    }
+
+    /* ── Main Sanctuary Hero ─────────────────────────────── */
+    main {
+      flex: 1 0 auto;
+    }
+
+    .hero {
+      padding-block: 76px 84px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn-store:hover {
+        transform: none;
+      }
+    }
+
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--sage);
+      margin-block-end: 14px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(34px, 5.5vw, 54px);
+      font-weight: 500;
+      line-height: 1.15;
+      letter-spacing: -0.6px;
+      color: var(--ink);
+      max-inline-size: 16ch;
+      margin-block-end: 18px;
+    }
+
+    .subtitle {
+      font-size: clamp(16px, 2.2vw, 18px);
+      color: var(--muted);
+      max-inline-size: 46ch;
+      line-height: 1.65;
+      margin-block-end: 34px;
+    }
+
+    .btn-store {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 11px;
+      min-block-size: 52px;
+      padding: 12px 28px;
+      border-radius: 999px;
+      background-color: var(--ink);
+      color: #FFFFFF;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.1px;
+      box-shadow: 0 6px 20px rgba(34, 37, 34, 0.12);
+      transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+
+    .btn-store:hover {
+      background-color: #161816;
+      transform: translateY(-1px);
+    }
+
+    /* ── Quiet Three-Pillar Summary ──────────────────────── */
+    .essentials {
+      border-top: 1px solid var(--border);
+      padding-block: 56px 64px;
+    }
+
+    .essentials-heading {
+      font-family: var(--font-serif);
+      font-size: clamp(22px, 3vw, 26px);
+      font-weight: 500;
+      color: var(--ink);
+      text-align: center;
+      margin-block-end: 40px;
+    }
+
+    .essentials-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 32px 36px;
+    }
+
+    .pillar h3 {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-block-end: 8px;
+    }
+
+    .pillar p {
+      font-size: 14.5px;
+      color: var(--muted);
+      line-height: 1.65;
+    }
+
+    /* ── Quiet Minimal Footer ────────────────────────────── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding-block: 32px 40px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: safe center;
+      justify-content: space-between;
+      gap: 16px 24px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .footer-links a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 32px;
+      transition: color 0.2s ease;
+    }
+
+    .footer-links a:hover {
+      color: var(--sage);
+    }
+
+    @media (max-width: 600px) {
+      .hero {
+        padding-block: 48px 60px;
+      }
+
+      .footer-inner {
+        flex-direction: column;
+        text-align: center;
+      }
+
+      .footer-links {
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="container header-inner">
+      <a href="/" class="brand">
+        <img src="logo-mark.png" alt="" width="26" height="26">
+        <span>calmMind</span>
+      </a>
+
+      <nav aria-label="Primary">
+        <ul>
+          <li><a href="/privacy">Privacy</a></li>
+          <li><a href="/terms">Terms</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="container hero">
+      <p class="eyebrow">Free · Ad-free · 100% Offline</p>
+      <h1>Live in the present moment.</h1>
+      <p class="subtitle">
+        A quiet sanctuary for mindful breathing and meditation — without accounts, subscriptions, or noisy notifications.
+      </p>
+
+      <a
+        href="https://play.google.com/store/apps/details?id=com.sourav.calmmind"
+        class="btn-store"
+        target="_blank"
+        rel="noopener"
+      >
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M3.609 1.814L13.792 12 3.61 22.186a1.597 1.597 0 0 1-.61-.954V2.768c0-.36.219-.714.609-.954zm11.235 11.238l2.25 2.25-11.512 6.643 9.262-8.893zm0-2.104L5.582 2.055l11.512 6.643-2.25 2.25zm1.484 1.052l3.411 1.968c.957.552.957 1.455 0 2.007l-3.411 1.968-2.079-2.079 2.079-1.864z"/>
+        </svg>
+        <span>Get it on Google Play</span>
+      </a>
+      <!-- App screenshots showcase will go here once Play Store assets are ready -->
+    </section>
+
+    <section class="container essentials">
+      <h2 class="essentials-heading">Quiet essentials for your daily practice.</h2>
+
+      <div class="essentials-grid">
+        <div class="pillar">
+          <h3>Breathing Rhythms</h3>
+          <p>
+            Calm Breathing, 4-7-8, Box Breathing, Physiological Sigh, Slow Breathing, and Alternate Nostril pacing with gentle ambient flow.
+          </p>
+        </div>
+
+        <div class="pillar">
+          <h3>Mindful Meditation</h3>
+          <p>
+            Silent sitting, Breath Awareness, Body Scan, Loving Kindness, Open Awareness, and Yoga Nidra with singing bowls and guided audio.
+          </p>
+        </div>
+
+        <div class="pillar">
+          <h3>Private by Design</h3>
+          <p>
+            No sign-ups, no ads, and no telemetry trackers. Your recent practices and preferences stay strictly on your device.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <p>© 2026 calmMind · Built by Sourav Mahato</p>
+      <div class="footer-links">
+        <a href="https://play.google.com/store/apps/details?id=com.sourav.calmmind" target="_blank" rel="noopener">Google Play</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms</a>
+        <a href="mailto:support@calmmind.live">support@calmmind.live</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

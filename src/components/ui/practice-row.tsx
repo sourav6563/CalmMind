@@ -1,4 +1,3 @@
-import React from 'react';
 import { Pressable, View } from 'react-native';
 
 import { BotanicalGlyph } from '@/components/icons/botanical-glyphs';
@@ -28,8 +27,8 @@ export function PracticeRow({
   className = '',
 }: PracticeRowProps) {
   const haptics = useHaptics();
-  const fgColor = getBadgeFg(badgeColor);
   const bgColor = getBadgeBg(badgeColor);
+  const fgColor = getBadgeFg(badgeColor);
 
   return (
     <Pressable
@@ -40,53 +39,63 @@ export function PracticeRow({
         onPress();
       }}
       className={`bg-white rounded-2xl border border-zen-border flex-row items-center justify-between active:opacity-90 active:scale-[0.99] shadow-sm ${className}`}
-      style={{
-        paddingVertical: 16,
-        paddingHorizontal: 18,
-        marginBottom: 16,
-      }}>
-      {/* Left: Botanical Emblem + Title with Integrated Soft Pill */}
-      <View className="flex-row items-center flex-1 pr-3">
+      style={{ paddingVertical: 15, paddingLeft: 16, paddingRight: 16, marginBottom: 14 }}>
+      {/* Left: Botanical Emblem + Title */}
+      <View
+        className="flex-row items-center flex-1 pr-2"
+        style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 8 }}>
         <Badge color={badgeColor} size={48}>
           <BotanicalGlyph icon={icon} color={fgColor} size={24} />
         </Badge>
-        <View className="ml-3.5 flex-1 justify-center">
+        <View
+          className="ml-3 flex-1 justify-center"
+          style={{ marginLeft: 12, flex: 1, justifyContent: 'center' }}>
           <Text
-            className="text-zen-charcoal text-[16.5px] font-semibold"
-            style={{ fontFamily: 'serif' }}
+            className="text-zen-charcoal text-[16px] font-semibold"
+            style={{ fontFamily: 'serif', fontSize: 16, fontWeight: '600', color: '#222522' }}
             numberOfLines={1}>
             {title}
           </Text>
-          {tag ? (
-            <View
-              style={{
-                alignSelf: 'flex-start',
-                backgroundColor: bgColor,
-                paddingHorizontal: 8.5,
-                paddingVertical: 3,
-                borderRadius: 8,
-                marginTop: 6,
-              }}>
-              <Text
-                style={{
-                  color: fgColor,
-                  fontSize: 11,
-                  fontWeight: '600',
-                  letterSpacing: 0.3,
-                }}>
-                {tag}
-              </Text>
-            </View>
-          ) : durationText ? (
-            <Text className="text-zen-muted text-xs mt-0.5">
+          {durationText ? (
+            <Text
+              className="text-zen-muted text-xs mt-0.5"
+              style={{ fontSize: 12, color: '#8C9289', marginTop: 2 }}
+              numberOfLines={1}>
               {durationText}
             </Text>
           ) : null}
         </View>
       </View>
 
-      {/* Right: Uncluttered Quiet Action Chevron */}
-      <ChevronRightIcon size={16} color="#A6ACA2" />
+      {/* Right: Category Tag Pill or Subtle Arrow */}
+      {tag ? (
+        <View
+          style={{
+            backgroundColor: bgColor,
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: 999,
+            minWidth: 74,
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            marginLeft: 4,
+          }}>
+          <Text
+            style={{
+              color: fgColor,
+              fontSize: 11,
+              fontWeight: '600',
+              letterSpacing: 0.3,
+              textAlign: 'center',
+            }}
+            numberOfLines={1}>
+            {tag}
+          </Text>
+        </View>
+      ) : (
+        <ChevronRightIcon size={16} color="#A6ACA2" />
+      )}
     </Pressable>
   );
 }

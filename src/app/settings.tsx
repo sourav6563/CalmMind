@@ -1,126 +1,142 @@
+import { Image } from "expo-image";
 import { router } from "expo-router";
 import React from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  Alert,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
-  AppearanceIcon,
   BackArrowIcon,
-  BellIcon,
   ChevronRightIcon,
   DocIcon,
-  HeartBadgeIcon,
-  InfoIcon,
   LockIcon,
-  SoundIcon,
+  MailIcon,
+  ShareIcon,
+  StarIcon,
 } from "@/components/icons/ui-icons";
 import { Card } from "@/components/ui/card";
-import { useHaptics } from "@/hooks/use-haptics";
 
-type SettingsRowProps = {
-  icon: React.ReactNode;
-  title: string;
-  subtitle: string;
-  onPress: () => void;
-  showBorder?: boolean;
-};
-
-function SettingsRow({
-  icon,
-  title,
-  subtitle,
-  onPress,
-  showBorder = true,
-}: SettingsRowProps) {
-  const haptics = useHaptics();
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => {
-        haptics.tick();
-        onPress();
-      }}
-      className={`flex-row items-center justify-between p-4 bg-white active:bg-zen-cream/60 ${
-        showBorder ? "border-b border-zen-border" : ""
-      }`}
-    >
-      <View
-        className="flex-row items-center flex-1 pr-2"
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          flex: 1,
-          paddingRight: 8,
-        }}
-      >
-        <View
-          className="w-9 h-9 rounded-full bg-zen-cream items-center justify-center mr-3.5"
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 18,
-            backgroundColor: "#F7F5EE",
-            alignItems: "center",
-            justifyContent: "center",
-            marginRight: 14,
-          }}
-        >
-          {icon}
-        </View>
-        <View className="flex-1" style={{ flex: 1 }}>
-          <Text
-            className="text-zen-charcoal text-base font-semibold"
-            style={{ fontSize: 16, fontWeight: "600", color: "#222522" }}
-          >
-            {title}
-          </Text>
-          <Text
-            className="text-zen-muted text-xs mt-0.5"
-            style={{ fontSize: 12, color: "#6B7068", marginTop: 2 }}
-          >
-            {subtitle}
-          </Text>
-        </View>
-      </View>
-      <ChevronRightIcon size={18} color="#9BA098" />
-    </Pressable>
-  );
-}
+const PACKAGE_NAME = "com.sourav.calmmind";
+const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${PACKAGE_NAME}`;
+const PLAY_STORE_MARKET_URI = `market://details?id=${PACKAGE_NAME}`;
+const PRIVACY_URL = "https://calmmind.live/privacy";
+const TERMS_URL = "https://calmmind.live/terms";
+const FEEDBACK_EMAIL = "support@calmmind.live";
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
-  const haptics = useHaptics();
+
+  const handleOpenPlayStore = async () => {
+    try {
+      if (Platform.OS === "android") {
+        try {
+          await Linking.openURL(PLAY_STORE_MARKET_URI);
+          return;
+        } catch {
+          // Fall back to HTTPS Play Store listing when Play Store app URI is unavailable
+        }
+      }
+      await Linking.openURL(PLAY_STORE_URL);
+    } catch {
+      Alert.alert(
+        "calmMind on Google Play",
+        "Could not open Google Play Store on this device.",
+      );
+    }
+  };
+
+  const handleSendFeedback = async () => {
+    const subject = encodeURIComponent("calmMind Feedback (v1.0.0)");
+    const body = encodeURIComponent(
+      "\n\n\n---\nDevice: " +
+        Platform.OS +
+        " (v" +
+        Platform.Version +
+        ")\nApp: calmMind v1.0.0",
+    );
+    const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${subject}&body=${body}`;
+    try {
+      await Linking.openURL(mailto);
+    } catch {
+      Alert.alert(
+        "Send Feedback",
+        `Please email us directly at ${FEEDBACK_EMAIL}`,
+      );
+    }
+  };
+
+  const handleShareApp = async () => {
+    try {
+      await Share.share({
+        title: "calmMind",
+        message:
+          "calmMind — A simple, peaceful breathing and meditation app.\n" +
+          PLAY_STORE_URL,
+      });
+    } catch {
+      // User dismissed share sheet
+    }
+  };
+
+  const handleOpenPrivacy = () => {
+    Linking.openURL(PRIVACY_URL).catch(() => {
+      Alert.alert(
+        "Privacy Policy",
+        "calmMind is 100% offline-first and collects zero personal data. Visit calmmind.live/privacy for details.",
+      );
+    });
+  };
+
+  const handleOpenTerms = () => {
+    Linking.openURL(TERMS_URL).catch(() => {
+      Alert.alert(
+        "Terms & Disclaimer",
+        "calmMind is intended for relaxation and wellness. Visit calmmind.live/terms for details.",
+      );
+    });
+  };
 
   return (
     <View
       className="flex-1 bg-zen-cream"
       style={{ flex: 1, backgroundColor: "#F7F5EE" }}
     >
-      {/* ── Header ─────────────────────────────────────────── */}
+      {/* ── Top Bar ─────────────────────────────────────────── */}
       <View
-        className="px-5 pt-3 pb-3 flex-row items-center justify-between"
-        style={{ paddingTop: insets.top + 8, paddingHorizontal: 20 }}
+        className="px-5 pb-3 flex-row items-center justify-between"
+        style={{
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 20,
+          borderBottomWidth: 1,
+          borderBottomColor: "rgba(223, 218, 206, 0.4)",
+        }}
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back to home"
-          onPress={() => {
-            haptics.tick();
-            router.back();
-          }}
-          className="w-10 h-10 rounded-full items-center justify-center -ml-2 active:opacity-60"
+          accessibilityLabel="Back"
+          hitSlop={12}
+          onPress={() => router.back()}
+          className="w-10 h-10 rounded-full items-center justify-center -ml-1 active:opacity-60"
         >
-          <BackArrowIcon size={22} color="#222522" />
+          <BackArrowIcon size={20} color="#222522" />
         </Pressable>
 
         <Text
           className="text-zen-charcoal text-xl font-semibold"
           style={{
             fontFamily: "serif",
-            fontSize: 22,
+            fontSize: 20,
             fontWeight: "600",
             color: "#222522",
+            letterSpacing: 0.2,
           }}
         >
           Settings
@@ -134,94 +150,329 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingHorizontal: 20,
-          paddingTop: 12,
+          paddingTop: 20,
           paddingBottom: insets.bottom + 40,
         }}
       >
-        {/* Settings Group Card */}
-        <Card className="overflow-hidden p-0 mb-6">
-          <SettingsRow
-            icon={<SoundIcon size={19} color="#4E7158" />}
-            title="Sound"
-            subtitle="Nature, Rain, Ocean..."
-            onPress={() => {
-              Alert.alert(
-                "Soundscapes",
-                "Soothing nature ambient sounds are enabled.",
-              );
+        {/* Unified Clean Settings Card */}
+        <Card
+          className="overflow-hidden p-0 bg-white border border-[#E9E5DC]"
+          style={{ borderRadius: 20 }}
+        >
+          {/* Row 1: Send Feedback (Direct Email) */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Send feedback by email"
+            onPress={handleSendFeedback}
+            className="flex-row items-center justify-between p-4 active:bg-zen-cream/40"
+            style={{
+              paddingVertical: 14,
+              paddingHorizontal: 16,
+              borderBottomWidth: 1,
+              borderBottomColor: "#F2EFE8",
             }}
-          />
+          >
+            <View
+              className="flex-row items-center flex-1 pr-3"
+              style={{ flex: 1, paddingRight: 12 }}
+            >
+              <View
+                className="w-9 h-9 rounded-full items-center justify-center mr-3.5"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: "#F2EFE7",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 14,
+                }}
+              >
+                <MailIcon size={18} color="#4E7158" />
+              </View>
+              <View className="flex-1" style={{ flex: 1 }}>
+                <Text
+                  className="text-zen-charcoal text-base font-medium"
+                  style={{
+                    fontSize: 15,
+                    fontWeight: "600",
+                    color: "#222522",
+                  }}
+                >
+                  Send feedback
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#8C9289",
+                    marginTop: 1,
+                  }}
+                >
+                  Email support
+                </Text>
+              </View>
+            </View>
 
-          <SettingsRow
-            icon={<BellIcon size={19} color="#4E7158" />}
-            title="Notifications"
-            subtitle="Gentle reminders"
-            onPress={() => {
-              Alert.alert(
-                "Gentle Reminders",
-                "Daily mindfulness reminders can be scheduled here.",
-              );
-            }}
-          />
+            <ChevronRightIcon size={16} color="#A6ABA2" />
+          </Pressable>
 
-          <SettingsRow
-            icon={<AppearanceIcon size={19} color="#4E7158" />}
-            title="Appearance"
-            subtitle="Light / Dark mode"
-            onPress={() => {
-              Alert.alert(
-                "Appearance",
-                "calmMind adapts seamlessly to your device theme.",
-              );
+          {/* Row 2: Rate on Play Store (Google Play) */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Rate on Google Play"
+            onPress={handleOpenPlayStore}
+            className="flex-row items-center justify-between p-4 active:bg-zen-cream/40"
+            style={{
+              paddingVertical: 13,
+              paddingHorizontal: 16,
+              borderBottomWidth: 1,
+              borderBottomColor: "#F2EFE8",
             }}
-          />
+          >
+            <View
+              className="flex-row items-center flex-1 pr-3"
+              style={{ flex: 1, paddingRight: 12 }}
+            >
+              <View
+                className="w-9 h-9 rounded-full items-center justify-center mr-3.5"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: "#F2EFE7",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 14,
+                }}
+              >
+                <StarIcon size={18} color="#4E7158" />
+              </View>
+              <View className="flex-1" style={{ flex: 1 }}>
+                <Text
+                  className="text-zen-charcoal text-base font-medium"
+                  style={{
+                    fontSize: 15,
+                    fontWeight: "600",
+                    color: "#222522",
+                  }}
+                >
+                  Rate on Play Store
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#8C9289",
+                    marginTop: 1,
+                  }}
+                >
+                  Leave a review
+                </Text>
+              </View>
+            </View>
 
-          <SettingsRow
-            icon={<HeartBadgeIcon size={20} />}
-            title="Support the app ❤️"
-            subtitle="Help keep this app free"
-            onPress={() => {
-              router.push("/support");
-            }}
-          />
+            <ChevronRightIcon size={16} color="#A6ABA2" />
+          </Pressable>
 
-          <SettingsRow
-            icon={<InfoIcon size={19} color="#4E7158" />}
-            title="About"
-            subtitle="Version 1.0.0"
-            onPress={() => {
-              Alert.alert(
-                "calmMind",
-                "A calmer mind. A kinder you.\nVersion 1.0.0",
-              );
+          {/* Row 3: Share App */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Share app"
+            onPress={handleShareApp}
+            className="flex-row items-center justify-between p-4 active:bg-zen-cream/40"
+            style={{
+              paddingVertical: 13,
+              paddingHorizontal: 16,
+              borderBottomWidth: 1,
+              borderBottomColor: "#F2EFE8",
             }}
-          />
+          >
+            <View
+              className="flex-row items-center flex-1 pr-3"
+              style={{ flex: 1, paddingRight: 12 }}
+            >
+              <View
+                className="w-9 h-9 rounded-full items-center justify-center mr-3.5"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: "#F2EFE7",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 14,
+                }}
+              >
+                <ShareIcon size={17} color="#4E7158" />
+              </View>
+              <View className="flex-1" style={{ flex: 1 }}>
+                <Text
+                  className="text-zen-charcoal text-base font-medium"
+                  style={{
+                    fontSize: 15,
+                    fontWeight: "600",
+                    color: "#222522",
+                  }}
+                >
+                  Share app
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#8C9289",
+                    marginTop: 1,
+                  }}
+                >
+                  Share with friends
+                </Text>
+              </View>
+            </View>
 
-          <SettingsRow
-            icon={<LockIcon size={19} color="#4E7158" />}
-            title="Privacy"
-            subtitle="Your data matters"
-            onPress={() => {
-              Alert.alert(
-                "Privacy",
-                "calmMind does not track you. No account required. All session logs stay on your device.",
-              );
-            }}
-          />
+            <ChevronRightIcon size={16} color="#A6ABA2" />
+          </Pressable>
 
-          <SettingsRow
-            icon={<DocIcon size={19} color="#4E7158" />}
-            title="Terms"
-            subtitle="Read our terms of use"
-            showBorder={false}
-            onPress={() => {
-              Alert.alert(
-                "Terms of Use",
-                "calmMind is dedicated to personal wellness and peace of mind.",
-              );
+          {/* Row 4: Privacy Policy */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Privacy Policy"
+            onPress={handleOpenPrivacy}
+            className="flex-row items-center justify-between p-4 active:bg-zen-cream/40"
+            style={{
+              paddingVertical: 13,
+              paddingHorizontal: 16,
+              borderBottomWidth: 1,
+              borderBottomColor: "#F2EFE8",
             }}
-          />
+          >
+            <View
+              className="flex-row items-center flex-1 pr-3"
+              style={{ flex: 1, paddingRight: 12 }}
+            >
+              <View
+                className="w-9 h-9 rounded-full items-center justify-center mr-3.5"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: "#F2EFE7",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 14,
+                }}
+              >
+                <LockIcon size={18} color="#4E7158" />
+              </View>
+              <View className="flex-1" style={{ flex: 1 }}>
+                <Text
+                  className="text-zen-charcoal text-base font-medium"
+                  style={{
+                    fontSize: 15,
+                    fontWeight: "600",
+                    color: "#222522",
+                  }}
+                >
+                  Privacy Policy
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#8C9289",
+                    marginTop: 1,
+                  }}
+                >
+                  No data collected
+                </Text>
+              </View>
+            </View>
+
+            <ChevronRightIcon size={16} color="#A6ABA2" />
+          </Pressable>
+
+          {/* Row 5: Terms of Service */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Terms of Service"
+            onPress={handleOpenTerms}
+            className="flex-row items-center justify-between p-4 active:bg-zen-cream/40"
+            style={{
+              paddingVertical: 13,
+              paddingHorizontal: 16,
+            }}
+          >
+            <View
+              className="flex-row items-center flex-1 pr-3"
+              style={{ flex: 1, paddingRight: 12 }}
+            >
+              <View
+                className="w-9 h-9 rounded-full items-center justify-center mr-3.5"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: "#F2EFE7",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 14,
+                }}
+              >
+                <DocIcon size={18} color="#4E7158" />
+              </View>
+              <View className="flex-1" style={{ flex: 1 }}>
+                <Text
+                  className="text-zen-charcoal text-base font-medium"
+                  style={{
+                    fontSize: 15,
+                    fontWeight: "600",
+                    color: "#222522",
+                  }}
+                >
+                  Terms of Service
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#8C9289",
+                    marginTop: 1,
+                  }}
+                >
+                  Terms of use
+                </Text>
+              </View>
+            </View>
+
+            <ChevronRightIcon size={16} color="#A6ABA2" />
+          </Pressable>
         </Card>
+
+        {/* ── Footer ───────────────────────────────────────── */}
+        <View className="items-center mt-8 mb-4">
+          <Image
+            source={require("@/assets/images/brand-mark.png")}
+            style={{ width: 36, height: 36, marginBottom: 8 }}
+            contentFit="contain"
+            accessibilityIgnoresInvertColors
+          />
+
+          <Text
+            style={{
+              fontFamily: "serif",
+              fontSize: 14,
+              fontWeight: "600",
+              color: "#3D423B",
+            }}
+          >
+            calmMind
+          </Text>
+
+          <Text
+            style={{
+              fontSize: 12,
+              color: "#888E84",
+              marginTop: 3,
+            }}
+          >
+            Version 1.0.0 · Ad-free & private
+          </Text>
+        </View>
       </ScrollView>
     </View>
   );

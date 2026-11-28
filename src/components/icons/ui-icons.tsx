@@ -65,22 +65,18 @@ export function HomeIcon({ size = 22, color = '#4E7158' }: UiIconProps) {
 export function BreathTabIcon({ size = 22, color = '#4E7158' }: UiIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {/* ── Zen Dual Breath Waves (Spacious Inhale & Exhale Rhythm) ── */}
+      {/* 1. Upper Inhale Wave (Gentle expansion & rising energy) */}
       <Path
-        d="M3 8h11a3 3 0 1 0-3-3"
+        d="M3.5 8.5c2.8-2 6-2 9 0s6 2 8 0"
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      {/* 2. Lower Exhale Wave (Generous 5px breathing room, calming release) */}
       <Path
-        d="M2 12.5h16a3.5 3.5 0 1 0-3.5-3.5"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M5 17h10a2.5 2.5 0 1 1-2.5 2.5"
+        d="M3.5 15.5c2.8-2 6-2 9 0s6 2 8 0"
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
@@ -93,48 +89,53 @@ export function BreathTabIcon({ size = 22, color = '#4E7158' }: UiIconProps) {
 export function MeditateTabIcon({ size = 22, color = '#4E7158' }: UiIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {/* Central sacred lotus petal: rising presence */}
       <Path
-        d="M12 4.5c-1.8 3.5-1.8 8.5 0 12.5 1.8-4 1.8-9 0-12.5z"
+        d="M12 4c-3.2 4.5-3.2 9.5 0 14 3.2-4.5 3.2-9.5 0-14z"
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      {/* Left blooming petal */}
       <Path
-        d="M10.2 15C6.5 14.5 4 11 4 7c3.2.8 6 3.6 6.2 8z"
+        d="M10.5 15.5C7.2 15 4.5 12.2 4.5 8.5c3 .8 5.6 3.2 6 7z"
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      {/* Right blooming petal */}
       <Path
-        d="M13.8 15c3.7-.5 6.2-4 6.2-8-3.2.8-6 3.6-6.2 8z"
+        d="M13.5 15.5C16.8 15 19.5 12.2 19.5 8.5c-3 .8-5.6 3.2-6 7z"
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      {/* Grounded stillness base */}
       <Path
-        d="M6.5 19.5c3.5 1.5 7.5 1.5 11 0"
+        d="M6.5 19.5c3.5 1.2 7.5 1.2 11 0"
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </Svg>
   );
 }
 
-export function SettingsIcon({ size = 22, color = '#9BA098' }: UiIconProps) {
+export function SettingsIcon({ size = 22, color = '#4E5C50' }: UiIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={3} stroke={color} strokeWidth={2} />
       <Path
-        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+        d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
         stroke={color}
-        strokeWidth={2}
+        strokeWidth={1.65}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      <Circle cx={12} cy={12} r={3} stroke={color} strokeWidth={1.65} />
     </Svg>
   );
 }
@@ -266,10 +267,32 @@ export function PlayPauseIcon({ isPlaying = true, size = 26, color = '#FFFFFF' }
   );
 }
 
+export function PracticeIcon({ size = 10, color = '#FFFFFF' }: UiIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M8.5 6.2l9 5.8-9 5.8V6.2z"
+        stroke={color}
+        strokeWidth={2.4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </Svg>
+  );
+}
+
 export function PlayIcon({ size = 16, color = '#FFFFFF' }: UiIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path d="M7 5v14l12-7L7 5z" fill={color} />
+      <Path
+        d="M8.5 6.2l9 5.8-9 5.8V6.2z"
+        stroke={color}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
     </Svg>
   );
 }
@@ -302,4 +325,71 @@ export function CompassIcon({ size = 18, color = '#6B7068' }: UiIconProps) {
     </Svg>
   );
 }
+
+export function PulseIcon({ size = 20, color = '#4E7158' }: UiIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={2.8} fill={color} />
+      <Path
+        d="M6.5 7.5a7.5 7.5 0 0 0 0 9M17.5 7.5a7.5 7.5 0 0 1 0 9"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M3.5 5a11.5 11.5 0 0 0 0 14M20.5 5a11.5 11.5 0 0 1 0 14"
+        stroke={color}
+        strokeWidth={1.4}
+        strokeLinecap="round"
+        opacity={0.5}
+      />
+    </Svg>
+  );
+}
+
+export function MailIcon({ size = 20, color = '#4E7158' }: UiIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={3} y={5} width={18} height={14} rx={2.5} stroke={color} strokeWidth={1.8} />
+      <Path
+        d="M3 7l9 6 9-6"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function ShareIcon({ size = 20, color = '#4E7158' }: UiIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx={18} cy={5} r={3} stroke={color} strokeWidth={1.8} />
+      <Circle cx={6} cy={12} r={3} stroke={color} strokeWidth={1.8} />
+      <Circle cx={18} cy={19} r={3} stroke={color} strokeWidth={1.8} />
+      <Path
+        d="M8.59 13.51l6.83 3.98M15.41 6.51L8.59 10.49"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+export function StarIcon({ size = 20, color = '#4E7158' }: UiIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 2.5l2.9 6.2 6.8.8-5 4.7 1.3 6.7-6-3.3-6 3.3 1.3-6.7-5-4.7 6.8-.8z"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 

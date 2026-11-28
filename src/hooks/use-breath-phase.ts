@@ -80,14 +80,27 @@ export function useBreathPhase(
     let nextIndex = pos.phaseIndex + 1;
     let nextCycle = pos.cycle;
 
+    // When the final cycle completes its exhale, conclude gracefully rather than
+    // forcing the practitioner to hold empty lungs at the end of the entire practice.
+    const lastPhaseIsHold = !!safePhases[safePhases.length - 1]?.hold;
+    const isFinalCycle = cycles > 0 && pos.cycle >= cycles;
+
+    if (isFinalCycle && lastPhaseIsHold && nextIndex === safePhases.length - 1) {
+      posRef.current = { phaseIndex: pos.phaseIndex, cycle: pos.cycle };
+      deadlineRef.current = 0;
+      setProgress(1);
+      setFinished(true);
+      callbacksRef.current.onEnd?.();
+      return;
+    }
+
     if (nextIndex >= safePhases.length) {
       nextIndex = 0;
       if (cycles > 0 && pos.cycle >= cycles) {
-        // Session complete — park at start, stop scheduling.
-        posRef.current = { phaseIndex: 0, cycle: pos.cycle };
+        // Session complete — park at final phase, stop scheduling.
+        posRef.current = { phaseIndex: pos.phaseIndex, cycle: pos.cycle };
         deadlineRef.current = 0;
-        setPhaseIndex(0);
-        setProgress(0);
+        setProgress(1);
         setFinished(true);
         callbacksRef.current.onEnd?.();
         return;
@@ -156,7 +169,7 @@ export function useBreathPhase(
   let status: BreathStatus = 'idle';
   if (finished) status = 'done';
   else if (running) status = 'running';
-  else if (progress > 0) status = 'paused';
+  else if (progress > 0 || phaseIndex > 0 || cycle > 1) status = 'paused';
 
   return { phase, phaseIndex, cycle, progress, secondsLeft, status, reset };
 }
