@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#F7F5EE">
   <title>calmMind — Offline Breathing &amp; Meditation App</title>
-  <meta name="description" content="A quiet sanctuary for mindful breathing and meditation. 100% offline, free, ad-free, and private — zero accounts, zero tracking.">
+  <meta name="description" content="calmMind is a free, ad-free, 100% offline Android app for mindful breathing and meditation — with spoken guidance, singing bowls, and breath-synced ambient sound.">
   <link rel="canonical" href="https://calmmind.live/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="calmMind">
   <meta property="og:title" content="calmMind — Offline Breathing &amp; Meditation App">
-  <meta property="og:description" content="A quiet sanctuary for mindful breathing and meditation. 100% offline, free, ad-free, and private.">
+  <meta property="og:description" content="A quiet Android app for breathing and meditation. Free, ad-free, and 100% offline.">
   <meta property="og:url" content="https://calmmind.live/">
   <meta property="og:image" content="https://calmmind.live/logo-mark.png">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="calmMind — Offline Breathing &amp; Meditation App">
-  <meta name="twitter:description" content="100% offline, ad-free breathing and meditation companion.">
+  <meta name="twitter:description" content="100% offline, free, and ad-free breathing and meditation app for Android.">
   <meta name="twitter:image" content="https://calmmind.live/logo-mark.png">
   <link rel="icon" type="image/png" href="favicon.png">
   <script type="application/ld+json">
@@ -27,7 +27,7 @@
     "applicationCategory": "HealthApplication",
     "url": "https://calmmind.live/",
     "downloadUrl": "https://play.google.com/store/apps/details?id=com.sourav.calmmind",
-    "description": "An offline-first, ad-free breathing and meditation app featuring 4-7-8, Box Breathing, Physiological Sigh, Body Scan, Yoga Nidra, ambient soundscapes, and singing bowls.",
+    "description": "An offline-first, ad-free breathing and meditation app featuring Calm Breathing, Physiological Sigh, Box Breathing, 4-7-8, Slow Breathing, Alternate Nostril, Silent Meditation, Breath Awareness, Body Scan, Loving Kindness, Open Awareness, and Yoga Nidra.",
     "author": {
       "@type": "Person",
       "name": "Sourav Mahato"
@@ -42,13 +42,14 @@
   <style>
     :root {
       --bg: #F7F5EE;
-      --surface: #FBF9F4;
-      --border: #E5E0D5;
+      --surface: #FFFFFF;
+      --border: #E6E1D4;
+      --shadow: rgba(45, 38, 28, 0.06);
       --ink: #222522;
-      --muted: #5C6259;
+      --muted: #545A52;
       --sage: #4E7158;
-      --sage-hover: #3D5A45;
-      --sage-soft: rgba(78, 113, 88, 0.10);
+      --sage-hover: #42624B;
+      --sage-ink: #3B5B44;
       --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
@@ -73,6 +74,7 @@
       flex-direction: column;
       background-color: var(--bg);
       color: var(--ink);
+      text-align: start;
     }
 
     a {
@@ -88,39 +90,41 @@
 
     .container {
       inline-size: 100%;
-      max-inline-size: 860px;
+      max-inline-size: 68rem;
       margin-inline: auto;
-      padding-inline: 24px;
+      padding-inline: clamp(1.25rem, 3vw, 2.5rem);
     }
 
-    /* ── Quiet Top Bar ───────────────────────────────────── */
+    /* ── Header ──────────────────────────────────────────── */
     header {
-      padding-block: 24px 12px;
+      padding-block: 1.35rem;
     }
 
     .header-inner {
       display: flex;
+      flex-wrap: wrap;
       align-items: safe center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 0.75rem 1.5rem;
     }
 
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      min-block-size: 40px;
+      gap: 0.625rem;
+      min-block-size: 2.5rem;
       font-family: var(--font-serif);
-      font-size: 20px;
+      font-size: 1.25rem;
       font-weight: 600;
-      letter-spacing: -0.2px;
+      letter-spacing: -0.015em;
       color: var(--ink);
     }
 
     .brand img {
       display: block;
-      inline-size: 26px;
-      block-size: 26px;
+      inline-size: 1.65rem;
+      block-size: 1.65rem;
+      aspect-ratio: 1 / 1;
       object-fit: contain;
     }
 
@@ -128,34 +132,89 @@
       list-style: none;
       display: flex;
       align-items: center;
-      gap: 20px;
+      gap: 1.5rem;
     }
 
     nav a {
       display: inline-flex;
       align-items: center;
-      min-block-size: 36px;
-      padding-inline: 4px;
-      font-size: 14px;
+      min-block-size: 2.25rem;
+      font-size: 0.92rem;
       color: var(--muted);
       transition: color 0.2s ease;
     }
 
     nav a:hover {
-      color: var(--ink);
+      color: var(--sage-ink);
     }
 
-    /* ── Main Sanctuary Hero ─────────────────────────────── */
+    /* ── Main Split Hero (Desktop) / Stacked (Mobile) ────── */
     main {
       flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
     }
 
     .hero {
-      padding-block: 76px 84px;
-      text-align: center;
+      padding-block: clamp(1.75rem, 4.5dvh, 3.75rem) clamp(2.25rem, 5dvh, 4rem);
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      align-items: center;
+      gap: clamp(2rem, 5vw, 4.5rem);
+    }
+
+    .hero-copy {
+      max-inline-size: 34rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(2.25rem, 1.35rem + 3.2vw, 3.5rem);
+      font-weight: 500;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      text-wrap: balance;
+      margin-block-end: 1.15rem;
+    }
+
+    .subtitle {
+      font-size: clamp(1rem, 0.94rem + 0.35vw, 1.15rem);
+      color: var(--muted);
+      line-height: 1.65;
+      max-inline-size: 46ch;
+      text-wrap: pretty;
+      margin-block-end: 1.85rem;
+    }
+
+    .actions {
       display: flex;
       flex-direction: column;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .btn-store {
+      display: inline-flex;
       align-items: center;
+      justify-content: center;
+      gap: 0.65rem;
+      min-block-size: 3.15rem;
+      padding: 0.75rem 1.7rem;
+      border-radius: 999px;
+      background-color: var(--sage);
+      color: #FFFFFF;
+      font-size: 0.95rem;
+      font-weight: 600;
+      box-shadow: 0 6px 18px rgba(78, 113, 88, 0.20);
+      transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-store:hover {
+      background-color: var(--sage-hover);
+      box-shadow: 0 8px 22px rgba(78, 113, 88, 0.24);
+      transform: translateY(-1px);
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -164,95 +223,104 @@
       }
     }
 
-    .eyebrow {
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.6px;
-      text-transform: uppercase;
-      color: var(--sage);
-      margin-block-end: 14px;
-    }
-
-    h1 {
-      font-family: var(--font-serif);
-      font-size: clamp(34px, 5.5vw, 54px);
-      font-weight: 500;
-      line-height: 1.15;
-      letter-spacing: -0.6px;
-      color: var(--ink);
-      max-inline-size: 16ch;
-      margin-block-end: 18px;
-    }
-
-    .subtitle {
-      font-size: clamp(16px, 2.2vw, 18px);
+    .cta-note {
+      font-size: 0.875rem;
       color: var(--muted);
-      max-inline-size: 46ch;
-      line-height: 1.65;
-      margin-block-end: 34px;
     }
 
-    .btn-store {
-      display: inline-flex;
-      align-items: center;
+    /* ── Clean App Visual Frame (Swap screenshot later) ──── */
+    .hero-visual {
+      display: flex;
       justify-content: center;
-      gap: 11px;
-      min-block-size: 52px;
-      padding: 12px 28px;
-      border-radius: 999px;
-      background-color: var(--ink);
-      color: #FFFFFF;
-      font-size: 15px;
-      font-weight: 600;
-      letter-spacing: 0.1px;
-      box-shadow: 0 6px 20px rgba(34, 37, 34, 0.12);
-      transition: transform 0.2s ease, background-color 0.2s ease;
     }
 
-    .btn-store:hover {
-      background-color: #161816;
-      transform: translateY(-1px);
+    .sanctuary-frame {
+      position: relative;
+      inline-size: min(100%, 19.5rem);
+      aspect-ratio: 9 / 14.5;
+      border-radius: 1.75rem;
+      overflow: hidden;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      box-shadow: 0 18px 44px var(--shadow);
     }
 
-    /* ── Quiet Three-Pillar Summary ──────────────────────── */
-    .essentials {
-      border-top: 1px solid var(--border);
-      padding-block: 56px 64px;
+    .sanctuary-frame img {
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: cover;
+      object-position: center 42%;
     }
 
-    .essentials-heading {
-      font-family: var(--font-serif);
-      font-size: clamp(22px, 3vw, 26px);
-      font-weight: 500;
-      color: var(--ink);
+    .sanctuary-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to bottom,
+        rgba(247, 245, 238, 0.36) 0%,
+        rgba(247, 245, 238, 0.06) 40%,
+        rgba(247, 245, 238, 0.58) 78%,
+        rgba(247, 245, 238, 0.96) 100%
+      );
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 2rem 1.5rem 1.5rem;
       text-align: center;
-      margin-block-end: 40px;
     }
 
-    .essentials-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 32px 36px;
-    }
-
-    .pillar h3 {
+    .frame-greeting {
       font-family: var(--font-serif);
-      font-size: 18px;
+      font-size: 1.35rem;
+      font-weight: 500;
+      color: #1E231F;
+      line-height: 1.25;
+      text-wrap: balance;
+    }
+
+    .frame-caption {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    /* ── Clean Horizontal 3-Part Summary Strip ───────────── */
+    .summary-strip {
+      border-top: 1px solid var(--border);
+      padding-block: clamp(2rem, 4dvh, 2.85rem);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.75rem 2.75rem;
+    }
+
+    .summary-item h2 {
+      font-family: var(--font-serif);
+      font-size: 1.2rem;
       font-weight: 600;
       color: var(--ink);
-      margin-block-end: 8px;
+      margin-block-end: 0.45rem;
+      text-wrap: balance;
     }
 
-    .pillar p {
-      font-size: 14.5px;
+    .summary-item p {
+      font-size: 0.915rem;
       color: var(--muted);
-      line-height: 1.65;
+      line-height: 1.6;
+      text-wrap: pretty;
     }
 
-    /* ── Quiet Minimal Footer ────────────────────────────── */
+    .summary-meta {
+      margin-block-start: 0.55rem;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--sage-ink);
+    }
+
+    /* ── Footer ──────────────────────────────────────────── */
     footer {
       border-top: 1px solid var(--border);
-      padding-block: 32px 40px;
+      padding-block: 1.5rem 2rem;
     }
 
     .footer-inner {
@@ -260,8 +328,8 @@
       flex-wrap: wrap;
       align-items: safe center;
       justify-content: space-between;
-      gap: 16px 24px;
-      font-size: 13px;
+      gap: 0.85rem 1.5rem;
+      font-size: 0.84rem;
       color: var(--muted);
     }
 
@@ -269,23 +337,44 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 18px;
+      gap: 1.25rem;
     }
 
     .footer-links a {
       display: inline-flex;
       align-items: center;
-      min-block-size: 32px;
+      min-block-size: 2rem;
       transition: color 0.2s ease;
     }
 
     .footer-links a:hover {
-      color: var(--sage);
+      color: var(--sage-ink);
     }
 
-    @media (max-width: 600px) {
+    @media (max-width: 860px) {
       .hero {
-        padding-block: 48px 60px;
+        grid-template-columns: 1fr;
+        text-align: center;
+        justify-items: center;
+      }
+
+      .hero-copy {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .actions {
+        align-items: center;
+      }
+
+      .sanctuary-frame {
+        inline-size: min(100%, 17.5rem);
+      }
+
+      .summary-strip {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
       }
 
       .footer-inner {
@@ -312,6 +401,7 @@
         <ul>
           <li><a href="/privacy">Privacy</a></li>
           <li><a href="/terms">Terms</a></li>
+          <li><a href="mailto:support@calmmind.live">Contact</a></li>
         </ul>
       </nav>
     </div>
@@ -319,50 +409,69 @@
 
   <main>
     <section class="container hero">
-      <p class="eyebrow">Free · Ad-free · 100% Offline</p>
-      <h1>Live in the present moment.</h1>
-      <p class="subtitle">
-        A quiet sanctuary for mindful breathing and meditation — without accounts, subscriptions, or noisy notifications.
-      </p>
+      <div class="hero-copy">
+        <h1>Live in the present moment.</h1>
+        <p class="subtitle">
+          A free, offline breathing and meditation app for Android — with spoken guidance, singing bowls, and breath-synced ambient sound. Zero ads or accounts.
+        </p>
 
-      <a
-        href="https://play.google.com/store/apps/details?id=com.sourav.calmmind"
-        class="btn-store"
-        target="_blank"
-        rel="noopener"
-      >
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M3.609 1.814L13.792 12 3.61 22.186a1.597 1.597 0 0 1-.61-.954V2.768c0-.36.219-.714.609-.954zm11.235 11.238l2.25 2.25-11.512 6.643 9.262-8.893zm0-2.104L5.582 2.055l11.512 6.643-2.25 2.25zm1.484 1.052l3.411 1.968c.957.552.957 1.455 0 2.007l-3.411 1.968-2.079-2.079 2.079-1.864z"/>
-        </svg>
-        <span>Get it on Google Play</span>
-      </a>
-      <!-- App screenshots showcase will go here once Play Store assets are ready -->
+        <div class="actions">
+          <a
+            href="https://play.google.com/store/apps/details?id=com.sourav.calmmind"
+            class="btn-store"
+            target="_blank"
+            rel="noopener"
+          >
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M3.609 1.814L13.792 12 3.61 22.186a1.597 1.597 0 0 1-.61-.954V2.768c0-.36.219-.714.609-.954zm11.235 11.238l2.25 2.25-11.512 6.643 9.262-8.893zm0-2.104L5.582 2.055l11.512 6.643-2.25 2.25zm1.484 1.052l3.411 1.968c.957.552.957 1.455 0 2.007l-3.411 1.968-2.079-2.079 2.079-1.864z"/>
+            </svg>
+            <span>Get it on Google Play</span>
+          </a>
+          <p class="cta-note">Free on Android · Works 100% offline</p>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <!-- App screenshots from Play Store can replace home-mist.webp here -->
+        <div class="sanctuary-frame">
+          <img
+            src="home-mist.webp"
+            alt="calmMind misty mountain lake artwork"
+            width="937"
+            height="1679"
+            fetchpriority="high"
+          >
+          <div class="sanctuary-overlay" aria-hidden="true">
+            <p class="frame-greeting">Take a quiet breath.</p>
+            <p class="frame-caption">Breathing rhythms, guided sits, and stillness in your pocket.</p>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <section class="container essentials">
-      <h2 class="essentials-heading">Quiet essentials for your daily practice.</h2>
+    <section class="container summary-strip">
+      <div class="summary-item">
+        <h2>6 Breathing Rhythms</h2>
+        <p>
+          Calm Breathing, Physiological Sigh, Box Breathing, 4-7-8, Slow Breathing, and Alternate Nostril with gentle visual and ambient sound pacing.
+        </p>
+        <p class="summary-meta">Timed rounds or Open Flow</p>
+      </div>
 
-      <div class="essentials-grid">
-        <div class="pillar">
-          <h3>Breathing Rhythms</h3>
-          <p>
-            Calm Breathing, 4-7-8, Box Breathing, Physiological Sigh, Slow Breathing, and Alternate Nostril pacing with gentle ambient flow.
-          </p>
-        </div>
+      <div class="summary-item">
+        <h2>6 Meditations</h2>
+        <p>
+          Silent Meditation, Breath Awareness, Body Scan, Loving Kindness, Open Awareness, and Yoga Nidra — from 5 to 30 minutes.
+        </p>
+        <p class="summary-meta">Offline voice · Ambient · Singing bowls</p>
+      </div>
 
-        <div class="pillar">
-          <h3>Mindful Meditation</h3>
-          <p>
-            Silent sitting, Breath Awareness, Body Scan, Loving Kindness, Open Awareness, and Yoga Nidra with singing bowls and guided audio.
-          </p>
-        </div>
-
-        <div class="pillar">
-          <h3>Private by Design</h3>
-          <p>
-            No sign-ups, no ads, and no telemetry trackers. Your recent practices and preferences stay strictly on your device.
-          </p>
-        </div>
+      <div class="summary-item">
+        <h2>Quiet by Design</h2>
+        <p>
+          Every voice cue and soundscape works offline. Sessions continue with your screen locked, and preferences stay strictly on your device.
+        </p>
+        <p class="summary-meta">No sign-ups, streaks, or trackers</p>
       </div>
     </section>
   </main>

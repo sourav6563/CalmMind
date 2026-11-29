@@ -5,6 +5,7 @@ import Animated, {
   Easing,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -31,6 +32,7 @@ export function MeditationHalo({
   isMinimal = false,
 }: MeditationHaloProps) {
   const { width: windowWidth } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
   // Compact, balanced size harmonizing with the breathing orb across small phones & foldables
   const baseSize = Math.min(Math.max(windowWidth * 0.54, 184), 210);
   const isNarrow = windowWidth < 375;
@@ -40,6 +42,12 @@ export function MeditationHalo({
 
   // Slow, subtle focus pulse; non-guided sessions stay closer to stillness.
   useEffect(() => {
+    if (reduceMotion) {
+      cancelAnimation(pulse);
+      pulse.value = 1;
+      return;
+    }
+
     if (isPaused) {
       cancelAnimation(pulse);
       return;
@@ -59,10 +67,16 @@ export function MeditationHalo({
         true,
       ),
     );
-  }, [isMinimal, isPaused, pulse]);
+  }, [isMinimal, isPaused, pulse, reduceMotion]);
 
   // Smooth cross-fade transition sequence when prompt changes
   useEffect(() => {
+    if (reduceMotion) {
+      cancelAnimation(promptOpacity);
+      promptOpacity.value = 1;
+      return;
+    }
+
     if (currentPrompt === displayedPrompt) return;
 
     cancelAnimation(promptOpacity);
@@ -74,7 +88,7 @@ export function MeditationHalo({
       }),
       withTiming(1, { duration: 450, easing: Easing.in(Easing.ease) }),
     );
-  }, [currentPrompt, displayedPrompt, promptOpacity]);
+  }, [currentPrompt, displayedPrompt, promptOpacity, reduceMotion]);
 
   useEffect(() => {
     return () => {
@@ -192,7 +206,7 @@ export function MeditationHalo({
             }}
             numberOfLines={2}
             ellipsizeMode="tail">
-            {displayedPrompt?.trim() || 'Rest in quiet stillness'}
+            {((reduceMotion ? currentPrompt : displayedPrompt)?.trim()) || 'Rest in quiet stillness'}
           </Text>
         </Animated.View>
 

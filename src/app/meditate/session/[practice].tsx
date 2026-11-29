@@ -9,6 +9,7 @@ import Animated, {
   cancelAnimation,
   Easing,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -83,10 +84,12 @@ export default function ActiveMeditationSessionScreen() {
   const meditation = getMeditation(id) ?? MEDITATIONS[2]; // Default to Body Scan
   const isSilentMeditation = meditation.id === "silent";
   const parsedDuration = duration ? parseInt(duration, 10) : undefined;
-  const sessionMinutes =
+  const rawMinutes =
     parsedDuration && !isNaN(parsedDuration) && parsedDuration > 0 && parsedDuration <= 180
       ? parsedDuration
       : meditation.durationDefault;
+  const sessionMinutes =
+    meditation.id === "yoga-nidra" ? Math.max(10, rawMinutes) : rawMinutes;
   const totalSessionSeconds = sessionMinutes * 60;
 
   const selectedSoundscape: SoundscapeId = soundscape === "silent" ? "silent" : "mist";
@@ -136,9 +139,52 @@ export default function ActiveMeditationSessionScreen() {
         : [],
     [useGuidedVoice, meditation.id, sessionMinutes],
   );
+  const currentHaloPrompt = useMemo(() => {
+    if (useGuidedVoice && voiceSchedule.length > 0) {
+      let activeIdx = -1;
+      for (let i = 0; i < voiceSchedule.length; i++) {
+        if (elapsedSeconds >= voiceSchedule[i].atSecond) {
+          activeIdx = i;
+        } else {
+          break;
+        }
+      }
+      if (activeIdx < 0) return "Rest in quiet stillness";
+      const activeCue = voiceSchedule[activeIdx];
+      const nextCue = voiceSchedule[activeIdx + 1];
+      if (nextCue) {
+        const gapAfterCueSec =
+          nextCue.atSecond - (activeCue.atSecond + activeCue.durationSec);
+        const settleAfterSpeakSec =
+          activeCue.atSecond + Math.ceil(activeCue.durationSec) + 5;
+        if (gapAfterCueSec >= 45 && elapsedSeconds >= settleAfterSpeakSec) {
+          return "Rest in quiet stillness";
+        }
+      }
+      return activeCue.prompt;
+    }
+    if (meditation.prompts.length > 0) {
+      const idx = Math.min(
+        meditation.prompts.length - 1,
+        Math.floor(
+          (elapsedSeconds / Math.max(1, totalSessionSeconds)) *
+            meditation.prompts.length,
+        ),
+      );
+      return meditation.prompts[idx] ?? "Rest in quiet stillness";
+    }
+    return "Rest in quiet stillness";
+  }, [
+    useGuidedVoice,
+    voiceSchedule,
+    elapsedSeconds,
+    meditation.prompts,
+    totalSessionSeconds,
+  ]);
   const lastTriggeredCueIdxRef = useRef(-1);
 
   // Reanimated values for smooth 3s countdown swell
+  const reduceMotion = useReducedMotion();
   const prepScale = useSharedValue(1);
   const numberOpacity = useSharedValue(1);
 
@@ -227,6 +273,8 @@ export default function ActiveMeditationSessionScreen() {
           sessionTitle: meditation.name,
           initiallyDucked: useGuidedVoice && selectedSoundscape !== "silent",
         });
+      } else {
+        stopZenMeditationSoundscapeImmediately();
       }
     }
   }, [
@@ -306,6 +354,11 @@ export default function ActiveMeditationSessionScreen() {
   // Continuous 3s expansive swell on the prep disk (single silky curve across pause/resume)
   useEffect(() => {
     if (!isPrepping) return;
+    if (reduceMotion) {
+      cancelAnimation(prepScale);
+      prepScale.value = 1;
+      return;
+    }
     if (isPaused) {
       cancelAnimation(prepScale);
       return;
@@ -319,11 +372,17 @@ export default function ActiveMeditationSessionScreen() {
       duration: remainingPrepMs,
       easing: Easing.out(Easing.sin),
     });
-  }, [isPrepping, isPaused, prepScale]);
+  }, [isPrepping, isPaused, prepScale, reduceMotion]);
 
   // Settling countdown digit cross-dissolve (3 -> 2 -> 1)
   useEffect(() => {
     if (!isPrepping || isPaused) return;
+
+    if (reduceMotion) {
+      cancelAnimation(numberOpacity);
+      numberOpacity.value = 1;
+      return;
+    }
 
     cancelAnimation(numberOpacity);
     numberOpacity.value = 0.35;
@@ -331,7 +390,7 @@ export default function ActiveMeditationSessionScreen() {
       duration: 500,
       easing: Easing.out(Easing.cubic),
     });
-  }, [isPrepping, prepCount, numberOpacity, isPaused]);
+  }, [isPrepping, prepCount, numberOpacity, isPaused, reduceMotion]);
 
   // Drift-free 3s prep countdown synced with native playback heartbeat (advances cleanly even if locked at 0.1s)
   useEffect(() => {
@@ -403,8 +462,13 @@ export default function ActiveMeditationSessionScreen() {
         onFinish: () => {
           // Only swell into the open stillness bed when there is an actual silent rest
           // gap (>= 6s) before the next voice or closing fadeout; avoid seesaw pumping.
+          // Enable slow living breath wave during extended quiet pauses (>= 45s).
           if (selectedSoundscape !== "silent" && silenceAfterCueSec >= 6) {
-            unduckZenMeditationSoundscape(MEDITATION_AUDIO_LEVELS.BASELINE, 4500);
+            unduckZenMeditationSoundscape(
+              MEDITATION_AUDIO_LEVELS.BASELINE,
+              4500,
+              silenceAfterCueSec >= 45,
+            );
           }
         },
       });
@@ -851,6 +915,7 @@ export default function ActiveMeditationSessionScreen() {
           </View>
         ) : (
           <MeditationHalo
+            currentPrompt={currentHaloPrompt}
             secondsLeft={Math.max(0, totalSessionSeconds - elapsedSeconds)}
             isPaused={isPaused}
             isMinimal={!isGuided}

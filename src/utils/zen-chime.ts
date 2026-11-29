@@ -363,6 +363,7 @@ function syncBreathLockScreenControls(active: boolean) {
         {
           showSeekForward: false,
           showSeekBackward: false,
+          isLiveStream: true,
         }
       );
     } else {
@@ -961,6 +962,7 @@ let meditationPlayer: AudioPlayer | null = null;
 let meditationStatusSub: { remove: () => void } | null = null;
 let meditationWatchdog: ReturnType<typeof setInterval> | null = null;
 let meditationFadeInterval: ReturnType<typeof setInterval> | null = null;
+let meditationBreathInterval: ReturnType<typeof setInterval> | null = null;
 let meditationFadeGen = 0;
 let meditationStartGen = 0;
 let meditationCurrentVolume = 0;
@@ -970,10 +972,65 @@ let isMeditationPaused = false;
 let isMeditationClosingFade = false;
 let meditationBaselineVolume: number = MEDITATION_AUDIO_LEVELS.BASELINE;
 let isMeditationDucked = false;
+let isMeditationBreathWaveDesired = false;
 let suppressMedAutoPauseUntilMs = 0;
 let suppressMedAutoResumeUntilMs = 0;
 
+function stopMeditationAmbientBreath() {
+  if (meditationBreathInterval) {
+    clearInterval(meditationBreathInterval);
+    meditationBreathInterval = null;
+  }
+}
+
+function startMeditationAmbientBreath(centerVolume: number) {
+  stopMeditationAmbientBreath();
+  if (
+    !meditationPlayer ||
+    !isMeditationSessionActive ||
+    isMeditationPaused ||
+    isMeditationClosingFade ||
+    isMeditationDucked ||
+    centerVolume <= 0.05
+  ) {
+    return;
+  }
+
+  const startedAtMs = Date.now();
+  const periodMs = 20_000;
+  const swing = Math.min(0.025, centerVolume * 0.18);
+  let lastWritten = meditationCurrentVolume;
+
+  meditationBreathInterval = setInterval(() => {
+    if (
+      !meditationPlayer ||
+      !isMeditationSessionActive ||
+      isMeditationPaused ||
+      isMeditationClosingFade ||
+      isMeditationDucked ||
+      meditationFadeInterval !== null
+    ) {
+      stopMeditationAmbientBreath();
+      return;
+    }
+    if (!meditationPlayer.playing) return;
+
+    const phase = ((Date.now() - startedAtMs) / periodMs) * 2 * Math.PI;
+    const nextVol = Math.max(0.05, Math.min(1, centerVolume + swing * Math.sin(phase)));
+    meditationCurrentVolume = nextVol;
+    if (Math.abs(nextVol - lastWritten) >= 0.0005) {
+      try {
+        meditationPlayer.volume = nextVol;
+        lastWritten = nextVol;
+      } catch {
+        stopMeditationAmbientBreath();
+      }
+    }
+  }, 120);
+}
+
 function clearMeditationFade() {
+  stopMeditationAmbientBreath();
   meditationFadeGen += 1;
   if (meditationFadeInterval) {
     clearInterval(meditationFadeInterval);
@@ -1246,6 +1303,7 @@ function startConfiguredMeditationPlayer(sessionTitle?: string) {
         {
           showSeekForward: false,
           showSeekBackward: false,
+          isLiveStream: true,
         }
       );
     } catch {
@@ -1274,6 +1332,7 @@ export function prepareZenMeditationSoundscape(options?: {
     isMeditationPaused = false;
     isMeditationClosingFade = false;
     isMeditationDucked = false;
+    isMeditationBreathWaveDesired = false;
     meditationBaselineVolume = 0;
     suppressMedAutoPauseUntilMs = 0;
     suppressMedAutoResumeUntilMs = 0;
@@ -1342,6 +1401,7 @@ export function startZenMeditationSoundscape(options?: {
     isMeditationPaused = false;
     isMeditationClosingFade = false;
     isMeditationDucked = !!options?.initiallyDucked;
+    isMeditationBreathWaveDesired = !isSilent && !options?.initiallyDucked;
     meditationBaselineVolume = isSilent
       ? 0
       : (options?.targetVolume ?? MEDITATION_AUDIO_LEVELS.BASELINE);
@@ -1370,7 +1430,16 @@ export function startZenMeditationSoundscape(options?: {
             meditationCurrentVolume,
             target,
             fadeDuration,
-            undefined,
+            () => {
+              if (
+                isMeditationBreathWaveDesired &&
+                !isMeditationDucked &&
+                !isMeditationPaused &&
+                !isMeditationClosingFade
+              ) {
+                startMeditationAmbientBreath(target);
+              }
+            },
             !meditationPlayer.playing,
           );
         }
@@ -1399,7 +1468,22 @@ export function startZenMeditationSoundscape(options?: {
       const target = isSilent ? 0 : getMeditationTargetVolume();
       if (!isSilent && target > 0.002) {
         const fadeDuration = options?.fadeInMs ?? 4500;
-        rampMeditationVolume(0, target, fadeDuration, undefined, true);
+        rampMeditationVolume(
+          0,
+          target,
+          fadeDuration,
+          () => {
+            if (
+              isMeditationBreathWaveDesired &&
+              !isMeditationDucked &&
+              !isMeditationPaused &&
+              !isMeditationClosingFade
+            ) {
+              startMeditationAmbientBreath(target);
+            }
+          },
+          true,
+        );
       }
     };
 
@@ -1419,6 +1503,8 @@ export function duckZenMeditationSoundscape(
 ) {
   const wasDucked = isMeditationDucked;
   isMeditationDucked = true;
+  isMeditationBreathWaveDesired = false;
+  stopMeditationAmbientBreath();
   if (
     !meditationPlayer ||
     !isMeditationSessionActive ||
@@ -1445,9 +1531,11 @@ export function duckZenMeditationSoundscape(
 export function unduckZenMeditationSoundscape(
   normalVolume?: number,
   durationMs = 3200,
+  enableBreathWave = false,
 ) {
   const wasDucked = isMeditationDucked;
   isMeditationDucked = false;
+  isMeditationBreathWaveDesired = enableBreathWave;
   if (
     !meditationPlayer ||
     !isMeditationSessionActive ||
@@ -1461,11 +1549,23 @@ export function unduckZenMeditationSoundscape(
     !wasDucked &&
     (meditationFadeInterval !== null || Math.abs(meditationCurrentVolume - target) < 0.002)
   ) {
+    if (enableBreathWave && meditationFadeInterval === null) {
+      startMeditationAmbientBreath(target);
+    }
     return;
   }
   try {
     ensureMeditationPlaying();
-    rampMeditationVolume(meditationCurrentVolume, target, durationMs);
+    rampMeditationVolume(meditationCurrentVolume, target, durationMs, () => {
+      if (
+        isMeditationBreathWaveDesired &&
+        !isMeditationDucked &&
+        !isMeditationPaused &&
+        !isMeditationClosingFade
+      ) {
+        startMeditationAmbientBreath(target);
+      }
+    });
   } catch {
     // ignore
   }
@@ -1516,7 +1616,22 @@ export function resumeZenMeditationSoundscape(targetVolume?: number) {
     meditationCurrentVolume = startVol;
     meditationPlayer.play();
     if (target > 0.002) {
-      rampMeditationVolume(startVol, target, 700, undefined, startVol < 0.002);
+      rampMeditationVolume(
+        startVol,
+        target,
+        700,
+        () => {
+          if (
+            isMeditationBreathWaveDesired &&
+            !isMeditationDucked &&
+            !isMeditationPaused &&
+            !isMeditationClosingFade
+          ) {
+            startMeditationAmbientBreath(target);
+          }
+        },
+        startVol < 0.002,
+      );
     }
   } catch {
     // ignore
@@ -1526,6 +1641,7 @@ export function resumeZenMeditationSoundscape(targetVolume?: number) {
 export function fadeOutZenMeditationSoundscape(durationMs = 3500) {
   if (!meditationPlayer || !isMeditationSessionActive) return;
   isMeditationClosingFade = true;
+  isMeditationBreathWaveDesired = false;
   stopMeditationWatchdog();
   try {
     rampMeditationVolume(meditationCurrentVolume, 0, durationMs, () => {
@@ -1556,6 +1672,7 @@ export function stopZenMeditationSoundscapeImmediately(ownerToken?: number) {
   isMeditationPaused = false;
   isMeditationClosingFade = false;
   isMeditationDucked = false;
+  isMeditationBreathWaveDesired = false;
   suppressMedAutoPauseUntilMs = 0;
   suppressMedAutoResumeUntilMs = 0;
   meditationCurrentVolume = 0;
@@ -1585,6 +1702,7 @@ export function releaseZenMeditationSoundscape(ownerToken?: number) {
   isMeditationPaused = false;
   isMeditationClosingFade = false;
   isMeditationDucked = false;
+  isMeditationBreathWaveDesired = false;
   suppressMedAutoPauseUntilMs = 0;
   suppressMedAutoResumeUntilMs = 0;
   meditationCurrentVolume = 0;

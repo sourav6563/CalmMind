@@ -5,6 +5,7 @@ import Animated, {
   Easing,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
@@ -30,6 +31,7 @@ export function ConcentricBreather({
   isPaused = false,
 }: ConcentricBreatherProps) {
   const { width: windowWidth } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
   // Balanced, readable diameter across compact 320dp phones, foldables, and large displays
   const baseSize = Math.min(Math.max(windowWidth * 0.54, 178), 210);
   const animatedScale = useSharedValue(1);
@@ -65,6 +67,12 @@ export function ConcentricBreather({
 
   // Soft Zen Ink Cross-Dissolve: old text dissolves softly, swaps at 0, new text emerges
   useEffect(() => {
+    if (reduceMotion) {
+      cancelAnimation(textOpacity);
+      textOpacity.value = 1;
+      return;
+    }
+
     if (phaseLabel === currentLabel && subCue === currentSubCue) return;
 
     cancelAnimation(textOpacity);
@@ -82,10 +90,18 @@ export function ConcentricBreather({
         }
       }
     );
-  }, [phaseLabel, subCue, currentLabel, currentSubCue, textOpacity]);
+  }, [phaseLabel, subCue, currentLabel, currentSubCue, textOpacity, reduceMotion]);
 
   // Smooth respiratory transitions on the outer halo rings
   useEffect(() => {
+    if (reduceMotion) {
+      cancelAnimation(animatedScale);
+      cancelAnimation(holdPulse);
+      animatedScale.value = 1;
+      holdPulse.value = 1;
+      return;
+    }
+
     if (isPaused) {
       cancelAnimation(animatedScale);
       cancelAnimation(holdPulse);
@@ -158,7 +174,7 @@ export function ConcentricBreather({
         easing,
       });
     }
-  }, [phaseLabel, phaseSeconds, scaleTarget, isHold, cue, isPaused, animatedScale, holdPulse]);
+  }, [phaseLabel, phaseSeconds, scaleTarget, isHold, cue, isPaused, animatedScale, holdPulse, reduceMotion]);
 
   useEffect(() => {
     return () => {
@@ -193,6 +209,8 @@ export function ConcentricBreather({
   }));
 
   const displaySeconds = secondsLeft ?? phaseSeconds;
+  const shownLabel = reduceMotion ? phaseLabel : currentLabel;
+  const shownSubCue = reduceMotion ? subCue : currentSubCue;
 
   return (
     <View
@@ -276,7 +294,7 @@ export function ConcentricBreather({
                 fontSize: 23,
                 color: '#222522',
               }}>
-              {currentLabel}
+              {shownLabel}
             </Text>
           </View>
 
@@ -289,7 +307,7 @@ export function ConcentricBreather({
               maxFontSizeMultiplier={1.15}
               className="text-zen-muted text-xs font-normal text-center"
               style={{ color: '#657267' }}>
-              {currentSubCue}
+              {shownSubCue}
             </Text>
           </View>
 

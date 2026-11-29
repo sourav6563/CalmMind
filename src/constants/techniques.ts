@@ -59,6 +59,7 @@ export type Technique = {
   icon: TechniqueIcon;
   orbTint: { core: string; glow: string };
   howTo: string[];
+  /** Optional concise hand-mudra tip for alternate-nostril breathing. */
   handHint?: string;
 };
 
@@ -77,8 +78,6 @@ export type Meditation = {
   icon: TechniqueIcon;
   orbTint: { core: string; glow: string };
   howTo: string[];
-  focusAnchor?: string;
-  postureTips?: string[];
 };
 
 const INFLATED = 1.18;
@@ -109,9 +108,9 @@ export const TECHNIQUES: Technique[] = [
     icon: "leaf",
     orbTint: ZEN_BREATHE_TINT,
     howTo: [
+      "Sit comfortably with relaxed shoulders and a soft belly",
       "Breathe in slowly through your nose for 4 seconds",
-      "Breathe out gently for 6 seconds",
-      "Relax your shoulders every time you breathe out",
+      "Breathe out gently for 6 seconds and let your body relax",
     ],
   },
   {
@@ -136,9 +135,9 @@ export const TECHNIQUES: Technique[] = [
     icon: "breath",
     orbTint: ZEN_BREATHE_TINT,
     howTo: [
-      "Take a deep breath in through your nose",
-      "Take one small extra sniff at the top to fill your lungs",
-      "Breathe out very slowly through your mouth for 8 seconds",
+      "Breathe in steadily through your nose for 3 seconds",
+      "Without breathing out, take one small extra sniff in through your nose",
+      "Breathe out slowly through your mouth for 8 seconds like a soft sigh",
     ],
   },
   {
@@ -164,9 +163,9 @@ export const TECHNIQUES: Technique[] = [
     icon: "box",
     orbTint: ZEN_BREATHE_TINT,
     howTo: [
-      "Breathe in slowly for 4 seconds",
-      "Hold your breath gently for 4 seconds",
-      "Breathe out for 4 seconds, then pause gently for 4 seconds",
+      "Breathe in slowly through your nose for 4 seconds",
+      "Hold your breath gently for 4 seconds without tensing up",
+      "Breathe out for 4 seconds, then pause softly for 4 seconds",
     ],
   },
   {
@@ -191,9 +190,9 @@ export const TECHNIQUES: Technique[] = [
     icon: "moon",
     orbTint: ZEN_BREATHE_TINT,
     howTo: [
-      "Keep your tongue softly behind your top teeth and breathe in for 4 seconds",
-      "Hold your breath comfortably for 7 seconds (do not force)",
-      "Breathe out softly through your lips for 8 seconds (4 to 8 rounds only)",
+      "Breathe in quietly through your nose for 4 seconds",
+      "Hold your breath gently for 7 seconds — never force it",
+      "Breathe out slowly through your mouth for 8 seconds (stop if dizzy)",
     ],
   },
   {
@@ -217,9 +216,9 @@ export const TECHNIQUES: Technique[] = [
     icon: "wind",
     orbTint: ZEN_BREATHE_TINT,
     howTo: [
-      "Breathe in calmly through your nose for 5 seconds",
-      "Without holding, breathe out smoothly for 5 seconds",
-      "Keep a soft, steady rhythm like a gentle wave",
+      "Breathe in smoothly through your nose for 5 seconds",
+      "Without holding, breathe out softly for 5 seconds",
+      "Keep a calm, steady flow like a gentle wave",
     ],
   },
   {
@@ -245,11 +244,11 @@ export const TECHNIQUES: Technique[] = [
     icon: "channels",
     orbTint: ZEN_BREATHE_TINT,
     howTo: [
-      "Rest your thumb and ring finger lightly near your nose",
-      "Close one side gently at a time as the circle guides you",
-      "Keep every breath soft, light, and unforced",
+      "Rest your left hand on your lap and bring your right hand near your nose",
+      "Follow the circle: breathe in one side, then switch to breathe out the other",
+      "Keep every breath light, quiet, and unforced",
     ],
-    handHint: "Rest your thumb and ring finger lightly near your nose.",
+    handHint: "Right thumb closes right nostril · Ring finger closes left nostril.",
   },
   // Compatibility alias for coherent
   {
@@ -289,16 +288,15 @@ export const MEDITATIONS: Meditation[] = [
     orbTint: ZEN_MEDITATE_TINT,
     prompts: [
       "Rest in stillness",
-      "Observe thoughts passing like clouds",
+      "Thoughts pass like clouds",
       "Return to this moment",
       "Silence is your anchor",
     ],
     howTo: [
-      "Sit upright comfortably and soften your eyes",
-      "Rest quietly without trying to control thoughts or sounds",
-      "Let thoughts pass like clouds and return to stillness",
+      "Sit comfortably with relaxed shoulders and gently close your eyes",
+      "Rest quietly without trying to stop your thoughts",
+      "Let thoughts and sounds pass like clouds until the closing bell",
     ],
-    focusAnchor: "Rest in quiet stillness, witnessing thoughts pass like clouds.",
   },
   {
     id: "breath-awareness",
@@ -314,18 +312,17 @@ export const MEDITATIONS: Meditation[] = [
     icon: "wind",
     orbTint: ZEN_MEDITATE_TINT,
     prompts: [
-      "Notice the breath as it is",
-      "Feel the belly rise and fall",
-      "Let each exhale soften you",
-      "When the mind wanders, return gently",
-      "Nothing to fix — just breathe",
+      "Notice breath as it is",
+      "Feel belly rise & fall",
+      "Let each exhale soften",
+      "Gently return to breath",
+      "Nothing to fix — breathe",
     ],
     howTo: [
-      "Sit comfortably with your hands relaxed",
-      "Notice your breath moving naturally — no need to force it",
-      "When thoughts wander, gently return to your breath",
+      "Sit comfortably with your hands relaxed and eyes gently closed",
+      "Notice your natural breath at your nose or belly without forcing it",
+      "When your mind wanders, calmly bring it back to your breath",
     ],
-    focusAnchor: "Rest your attention on the natural rise and fall of your breath.",
   },
   {
     id: "body-scan",
@@ -341,19 +338,18 @@ export const MEDITATIONS: Meditation[] = [
     icon: "scan",
     orbTint: ZEN_MEDITATE_TINT,
     prompts: [
-      "Notice your feet resting on the earth…",
-      "Release any tension in your legs and hips…",
-      "Soften the belly and chest…",
-      "Let the shoulders drop naturally…",
-      "Relax the jaw, temples, and forehead…",
-      "Rest in whole-body awareness…",
+      "Soften eyes & jaw",
+      "Drop your shoulders",
+      "Relax arms, chest & belly",
+      "Rest hips & legs heavy",
+      "Soften feet & toes",
+      "Rest in whole-body calm",
     ],
     howTo: [
-      "Lie down or sit comfortably with arms relaxed",
-      "Move your attention slowly from your head down to your toes",
-      "Soften any tight area gently as you breathe out",
+      "Lie down or sit comfortably with your arms relaxed and eyes closed",
+      "Move your attention slowly from your forehead down to your toes",
+      "Notice any tightness and let it soften gently as you breathe out",
     ],
-    focusAnchor: "Feel sensations from head to toes, letting go of any tightness.",
   },
   {
     id: "loving-kindness",
@@ -369,17 +365,16 @@ export const MEDITATIONS: Meditation[] = [
     icon: "heart",
     orbTint: ZEN_MEDITATE_TINT,
     prompts: [
-      "May I be calm and at ease",
-      "May the people I love be safe and well",
-      "May everyone here be free from suffering",
-      "May all beings be calm and at peace",
+      "May I be safe & at ease",
+      "May loved ones be well",
+      "Wish peace to others",
+      "Peace to all beings",
     ],
     howTo: [
-      "Sit comfortably and rest a hand gently over your heart",
-      "Repeat quietly: May I feel calm, safe, and at ease",
-      "Slowly send those warm wishes to loved ones and everyone",
+      "Sit comfortably with your eyes closed and a soft, open heart",
+      "Silently wish yourself well: “May I be safe, calm, and at peace”",
+      "Slowly send that same warm wish to loved ones, others, and everyone",
     ],
-    focusAnchor: "Silently repeat warm wishes of peace and ease for yourself and others.",
   },
   {
     id: "open-awareness",
@@ -395,17 +390,16 @@ export const MEDITATIONS: Meditation[] = [
     icon: "flower",
     orbTint: ZEN_MEDITATE_TINT,
     prompts: [
-      "Open your awareness to all sounds around you",
-      "Notice the vast space holding everything",
-      "Rest as the gentle observer",
-      "Everything rises and dissolves naturally",
+      "Hear sounds pass softly",
+      "Feel open body space",
+      "Thoughts pass like clouds",
+      "Rest in open presence",
     ],
     howTo: [
-      "Sit relaxed and open your ears to the sounds around you",
-      "Let sounds, feelings, and thoughts pass like clouds",
-      "Do not fight any thought — just watch quietly",
+      "Sit comfortably with eyes closed and listen softly to sounds around you",
+      "Let sounds, feelings, and thoughts come and go like clouds in the sky",
+      "If you get lost in thought, simply notice it and rest back in openness",
     ],
-    focusAnchor: "Listen softly to all sounds around you and rest as a calm observer.",
   },
   {
     id: "yoga-nidra",
@@ -421,19 +415,18 @@ export const MEDITATIONS: Meditation[] = [
     icon: "moon",
     orbTint: ZEN_MEDITATE_TINT,
     prompts: [
-      "Lie down comfortably and let your whole body settle…",
-      "Stay awake and aware as the body falls into deep rest…",
-      "Travel your awareness gently through your body…",
-      "Feel sensations of heaviness and lightness…",
-      "Rest effortlessly in the quiet space within…",
-      "Awaken gently, feeling completely refreshed…",
+      "Settle & let body sink",
+      "Hold your quiet resolve",
+      "Soften through the body",
+      "Sense heavy & light",
+      "Rest in deep stillness",
+      "Awaken slowly & softly",
     ],
     howTo: [
-      "Lie flat on your back with arms relaxed",
-      "Follow the voice gently without trying hard",
-      "Let your body rest deeply while your mind stays calmly awake",
+      "Lie flat on your back with a pillow or light blanket if comfortable",
+      "Hold a quiet positive wish for yourself, then relax each body part in mind",
+      "Let your body rest deeply while your mind stays calmly awake until the bell",
     ],
-    focusAnchor: "Lie still, let the body fall into deep rest while your awareness stays softly awake.",
   },
   // Compatibility alias
   {
@@ -461,7 +454,6 @@ export const MEDITATIONS: Meditation[] = [
       "Quietly count each full breath cycle from 1 up to 10.",
       "If your mind wanders, gently begin again at 1 without self-criticism.",
     ],
-    focusAnchor: "Gently count each breath from one to ten, restarting softly if distracted.",
   },
 ];
 

@@ -9,6 +9,11 @@ import {
 } from "lucide-react-native";
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import Animated, {
+  FadeIn,
+  LinearTransition,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BotanicalGlyph } from "@/components/icons/botanical-glyphs";
@@ -43,6 +48,7 @@ export default function BreatheDetailScreen() {
     technique.cycleOptions,
   );
   const [showInstructions, setShowInstructions] = useState<boolean>(false);
+  const reduceMotion = useReducedMotion();
 
   // Dynamic timing computation
   const cycleSeconds = technique.phases.reduce((sum, p) => sum + p.seconds, 0);
@@ -262,17 +268,20 @@ export default function BreatheDetailScreen() {
         </Card>
 
         {/* ── 4. How to Practice (Collapsible) ───────────────── */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showInstructions }}
-          accessibilityLabel="How to practice"
-          onPress={() => {
-            haptics.tick();
-            setShowInstructions((prev) => !prev);
-          }}
-          className="bg-white/90 rounded-3xl border border-zen-border p-3.5 mb-2 active:opacity-90 shadow-2xs"
+        <Animated.View
+          layout={reduceMotion ? undefined : LinearTransition.duration(220)}
+          className="bg-white/90 rounded-3xl border border-zen-border p-3.5 mb-2 shadow-2xs"
         >
-          <View className="flex-row items-center justify-between">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showInstructions }}
+            accessibilityLabel="How to practice"
+            onPress={() => {
+              haptics.tick();
+              setShowInstructions((prev) => !prev);
+            }}
+            className="flex-row items-center justify-between active:opacity-75"
+          >
             <View className="flex-row items-center gap-2.5">
               <View className="w-6 h-6 rounded-full bg-zen-sage/10 items-center justify-center">
                 <BookOpen size={13} color="#4E7158" strokeWidth={1.8} />
@@ -291,10 +300,13 @@ export default function BreatheDetailScreen() {
                 <ChevronDown size={15} color="#8B968E" />
               )}
             </View>
-          </View>
+          </Pressable>
 
           {showInstructions && (
-            <View className="mt-3 pt-3 border-t border-zen-border/50 gap-2.5">
+            <Animated.View
+              entering={reduceMotion ? undefined : FadeIn.duration(180)}
+              className="mt-3 pt-3 border-t border-zen-border/50 gap-2.5"
+            >
               {technique.howTo.map((step, idx) => (
                 <View key={idx} className="flex-row items-start">
                   <View className="w-5 h-5 rounded-full bg-zen-sage/12 items-center justify-center mr-2.5 mt-0.5 shrink-0">
@@ -319,9 +331,9 @@ export default function BreatheDetailScreen() {
                   </Text>
                 </View>
               )}
-            </View>
+            </Animated.View>
           )}
-        </Pressable>
+        </Animated.View>
         </View>
       </ScrollView>
 

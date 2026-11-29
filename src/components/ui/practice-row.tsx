@@ -52,6 +52,7 @@ export function PracticeRow({
           style={{ marginLeft: 12, flex: 1, justifyContent: 'center' }}>
           <Text
             className="text-zen-charcoal text-[16px] font-semibold"
+            maxFontSizeMultiplier={1.25}
             style={{ fontFamily: 'serif', fontSize: 16, fontWeight: '600', color: '#222522' }}
             numberOfLines={1}>
             {title}
@@ -59,6 +60,7 @@ export function PracticeRow({
           {durationText ? (
             <Text
               className="text-zen-muted text-xs mt-0.5"
+              maxFontSizeMultiplier={1.25}
               style={{ fontSize: 12, color: '#8C9289', marginTop: 2 }}
               numberOfLines={1}>
               {durationText}
@@ -82,6 +84,7 @@ export function PracticeRow({
             marginLeft: 4,
           }}>
           <Text
+            maxFontSizeMultiplier={1.2}
             style={{
               color: fgColor,
               fontSize: 11,

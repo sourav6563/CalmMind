@@ -334,9 +334,10 @@ export default function HomeScreen() {
             }}>
             <Text
               className="text-center"
-              adjustsFontSizeToFit={m.isAdjusted}
+              maxFontSizeMultiplier={1.15}
+              adjustsFontSizeToFit
               minimumFontScale={0.82}
-              numberOfLines={m.isAdjusted ? 1 : undefined}
+              numberOfLines={1}
               style={{
                 fontFamily: 'serif',
                 fontSize: m.greetingTitleSize,
@@ -350,6 +351,7 @@ export default function HomeScreen() {
             </Text>
             <Text
               className="text-center px-4"
+              maxFontSizeMultiplier={1.2}
               style={{
                 color: '#50584E',
                 fontSize: m.greetingSubSize,
@@ -417,11 +419,14 @@ export default function HomeScreen() {
                 </Badge>
                 <Text
                   className="text-zen-charcoal text-base font-semibold"
+                  maxFontSizeMultiplier={1.2}
+                  numberOfLines={1}
                   style={{ fontFamily: 'serif', fontSize: 17, fontWeight: '600', color: '#222522' }}>
                   Breathe
                 </Text>
                 <Text
                   className="text-zen-muted text-xs text-center mt-0.5 leading-4"
+                  maxFontSizeMultiplier={1.2}
                   style={{
                     color: '#6B7068',
                     fontSize: m.dualDescSize,
@@ -437,6 +442,8 @@ export default function HomeScreen() {
                   className="flex-row items-center justify-between w-full pt-2 border-t border-zen-border/60"
                   style={{ borderTopWidth: 1, borderTopColor: '#EAE6DB', width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <Text
+                    maxFontSizeMultiplier={1.2}
+                    numberOfLines={1}
                     className="text-[11px] font-semibold text-zen-dim"
                     style={{ color: '#4E7158', fontSize: 11, fontWeight: '600' }}>
                     {breatheCount} practices
@@ -476,11 +483,14 @@ export default function HomeScreen() {
                 </Badge>
                 <Text
                   className="text-zen-charcoal text-base font-semibold"
+                  maxFontSizeMultiplier={1.2}
+                  numberOfLines={1}
                   style={{ fontFamily: 'serif', fontSize: 17, fontWeight: '600', color: '#222522' }}>
                   Meditate
                 </Text>
                 <Text
                   className="text-zen-muted text-xs text-center mt-0.5 leading-4"
+                  maxFontSizeMultiplier={1.2}
                   style={{
                     color: '#6B7068',
                     fontSize: m.dualDescSize,
@@ -496,6 +506,8 @@ export default function HomeScreen() {
                   className="flex-row items-center justify-between w-full pt-2 border-t border-zen-border/60"
                   style={{ borderTopWidth: 1, borderTopColor: '#EAE6DB', width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <Text
+                    maxFontSizeMultiplier={1.2}
+                    numberOfLines={1}
                     className="text-[11px] font-semibold text-zen-dim"
                     style={{ color: '#B36D48', fontSize: 11, fontWeight: '600' }}>
                     {meditateCount} practices

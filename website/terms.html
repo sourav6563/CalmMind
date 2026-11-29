@@ -17,10 +17,12 @@
   <style>
     :root {
       --bg: #F7F5EE;
+      --bg-secondary: #EFECE3;
       --card: #FFFFFF;
-      --border: #E8E4DA;
+      --border: #EAE6DB;
+      --card-shadow: rgba(50, 40, 30, 0.04);
       --text: #222522;
-      --text-muted: #6B7068;
+      --text-muted: #5C6259;
       --sage: #4E7158;
       --sage-light: #E4ECE5;
       --font-serif: "Newsreader", Georgia, Cambria, serif;
@@ -28,14 +30,23 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background-color: var(--bg); color: var(--text); font-family: var(--font-sans); line-height: 1.7; -webkit-font-smoothing: antialiased; }
+    body {
+      background-color: var(--bg);
+      background-image: radial-gradient(ellipse 90% 45% at 50% 0%, var(--bg-secondary) 0%, var(--bg) 72%);
+      background-repeat: no-repeat;
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
     a { color: var(--sage); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    :where(a:any-link):focus-visible { outline: 2px solid var(--sage); outline-offset: 3px; border-radius: 6px; }
 
     header {
       padding: 24px;
       border-bottom: 1px solid var(--border);
-      background: #FFFFFF;
+      background: rgba(255, 255, 255, 0.85);
     }
     .nav-container {
       max-width: 780px;
@@ -50,9 +61,10 @@
       max-width: 780px;
       margin: 48px auto;
       padding: 40px;
-      background: #FFFFFF;
+      background: var(--card);
       border: 1px solid var(--border);
       border-radius: 24px;
+      box-shadow: 0 3px 10px var(--card-shadow);
     }
 
     .badge {

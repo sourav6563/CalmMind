@@ -9,15 +9,12 @@ import {
     Music,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import {
-    LayoutAnimation,
-    Platform,
-    Pressable,
-    ScrollView,
-    Text,
-    UIManager,
-    View,
-} from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import Animated, {
+  FadeIn,
+  LinearTransition,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BotanicalGlyph } from "@/components/icons/botanical-glyphs";
@@ -29,14 +26,6 @@ import { getMeditation, MEDITATIONS } from "@/constants/techniques";
 import { useHaptics } from "@/hooks/use-haptics";
 import { canNavigate } from "@/utils/navigation-guard";
 import { useMeditatePreference, type MeditateAudioStyle as AudioStyle } from "@/utils/practice-preferences";
-
-if (
-  Platform.OS === "android" &&
-  !(globalThis as any).nativeFabricUIManager &&
-  UIManager.setLayoutAnimationEnabledExperimental
-) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 export type { AudioStyle };
 
@@ -58,7 +47,7 @@ export default function MeditateDetailScreen() {
   );
 
   // Remembers the user's last selected duration & audio style for this specific practice.
-  // First-time users see the curated default (10m / 15m for Yoga Nidra, Guided/Bells).
+  // First-time users see the curated default (5m sitting / 10m Yoga Nidra).
   const {
     selectedDuration,
     setDuration: setSelectedDuration,
@@ -72,10 +61,10 @@ export default function MeditateDetailScreen() {
   );
 
   const [showInstructions, setShowInstructions] = useState<boolean>(false);
+  const reduceMotion = useReducedMotion();
 
   const toggleInstructions = () => {
     haptics.tick();
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setShowInstructions((prev) => !prev);
   };
 
@@ -381,7 +370,9 @@ export default function MeditateDetailScreen() {
               className="text-zen-muted text-[11px] leading-4 px-0.5"
             >
               {audioStyle === "guided"
-                ? "A calm voice gently guides your practice."
+                ? selectedDuration >= 15
+                  ? "A calm voice guides you with quiet stillness pauses."
+                  : "A calm voice gently guides your practice."
                 : audioStyle === "ambient"
                   ? "Calm ambient sound with gentle bells."
                   : "Quiet stillness with gentle bells."}
@@ -409,14 +400,17 @@ export default function MeditateDetailScreen() {
         </Card>
 
         {/* ── 3. How to Practice (Directly on Screen & Collapsible) ── */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showInstructions }}
-          accessibilityLabel="How to practice"
-          onPress={toggleInstructions}
-          className="bg-white/90 rounded-3xl border border-zen-border p-3.5 mb-2 active:opacity-90 shadow-2xs"
+        <Animated.View
+          layout={reduceMotion ? undefined : LinearTransition.duration(220)}
+          className="bg-white/90 rounded-3xl border border-zen-border p-3.5 mb-2 shadow-2xs"
         >
-          <View className="flex-row items-center justify-between">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showInstructions }}
+            accessibilityLabel="How to practice"
+            onPress={toggleInstructions}
+            className="flex-row items-center justify-between active:opacity-75"
+          >
             <View className="flex-row items-center gap-2.5">
               <View className="w-6 h-6 rounded-full bg-zen-sage/10 items-center justify-center">
                 <BookOpen size={13} color="#4E7158" strokeWidth={1.8} />
@@ -435,10 +429,13 @@ export default function MeditateDetailScreen() {
                 <ChevronDown size={15} color="#8B968E" />
               )}
             </View>
-          </View>
+          </Pressable>
 
           {showInstructions && (
-            <View className="mt-3 pt-3 border-t border-zen-border/50 gap-2.5">
+            <Animated.View
+              entering={reduceMotion ? undefined : FadeIn.duration(180)}
+              className="mt-3 pt-3 border-t border-zen-border/50 gap-2.5"
+            >
               {meditation.howTo.map((step, idx) => (
                 <View key={idx} className="flex-row items-start">
                   <View className="w-5 h-5 rounded-full bg-zen-sage/12 items-center justify-center mr-2.5 mt-0.5 shrink-0">
@@ -451,9 +448,9 @@ export default function MeditateDetailScreen() {
                   </Text>
                 </View>
               ))}
-            </View>
+            </Animated.View>
           )}
-        </Pressable>
+        </Animated.View>
         </View>
       </ScrollView>
 

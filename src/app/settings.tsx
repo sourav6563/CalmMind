@@ -1,3 +1,5 @@
+import Constants from "expo-constants";
+import * as Device from "expo-device";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import React from "react";
@@ -31,8 +33,54 @@ const PRIVACY_URL = "https://calmmind.live/privacy";
 const TERMS_URL = "https://calmmind.live/terms";
 const FEEDBACK_EMAIL = "support@calmmind.live";
 
+function getAppVersionLabel(): { version: string; buildNumber?: string | number } {
+  const version = Constants.expoConfig?.version ?? "1.0.0";
+  const buildNumber =
+    Platform.OS === "android"
+      ? Constants.expoConfig?.android?.versionCode
+      : Platform.OS === "ios"
+        ? Constants.expoConfig?.ios?.buildNumber
+        : undefined;
+  return { version, buildNumber };
+}
+
+function getReadableDeviceSummary(): { device: string; os: string } {
+  const manufacturer = Device.manufacturer?.trim();
+  const model = (Device.modelName ?? Device.brand)?.trim();
+  const baseDevice =
+    manufacturer && model
+      ? model.toLowerCase().startsWith(manufacturer.toLowerCase())
+        ? model
+        : `${manufacturer} ${model}`
+      : (model ?? manufacturer ?? "Unknown device");
+  const device = Device.isDevice ? baseDevice : `${baseDevice} (Emulator)`;
+
+  const osLabel =
+    Platform.OS === "android"
+      ? "Android"
+      : Platform.OS === "ios"
+        ? "iOS"
+        : Platform.OS;
+  const osVersion = Device.osVersion?.trim();
+  const apiLevel =
+    Platform.OS === "android"
+      ? (Device.platformApiLevel ?? Platform.Version)
+      : undefined;
+
+  const os = [
+    osLabel,
+    osVersion,
+    apiLevel !== undefined ? `(API ${apiLevel})` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return { device, os };
+}
+
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const { version: appVersion, buildNumber } = getAppVersionLabel();
 
   const handleOpenPlayStore = async () => {
     try {
@@ -54,13 +102,17 @@ export default function SettingsScreen() {
   };
 
   const handleSendFeedback = async () => {
-    const subject = encodeURIComponent("calmMind Feedback (v1.0.0)");
+    const { device, os } = getReadableDeviceSummary();
+    const subject = encodeURIComponent(`calmMind Feedback (v${appVersion})`);
     const body = encodeURIComponent(
-      "\n\n\n---\nDevice: " +
-        Platform.OS +
-        " (v" +
-        Platform.Version +
-        ")\nApp: calmMind v1.0.0",
+      [
+        "",
+        "",
+        "---",
+        `App: calmMind v${appVersion}${buildNumber !== undefined ? ` (${buildNumber})` : ""}`,
+        `Device: ${device}`,
+        `OS: ${os}`,
+      ].join("\n"),
     );
     const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${subject}&body=${body}`;
     try {
@@ -123,7 +175,13 @@ export default function SettingsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back"
           hitSlop={12}
-          onPress={() => router.back()}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)");
+            }
+          }}
           className="w-10 h-10 rounded-full items-center justify-center -ml-1 active:opacity-60"
         >
           <BackArrowIcon size={20} color="#222522" />
@@ -470,7 +528,7 @@ export default function SettingsScreen() {
               marginTop: 3,
             }}
           >
-            Version 1.0.0 · Ad-free & private
+            Version {appVersion} · Ad-free & private
           </Text>
         </View>
       </ScrollView>

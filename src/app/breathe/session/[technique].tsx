@@ -9,6 +9,7 @@ import Animated, {
   cancelAnimation,
   Easing,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -117,6 +118,7 @@ export default function ActiveBreatheSessionScreen() {
   });
 
   // Reanimated values for smooth 3s countdown swell (continuous single breath, zero bouncing)
+  const reduceMotion = useReducedMotion();
   const prepScale = useSharedValue(1);
   const numberOpacity = useSharedValue(1);
 
@@ -215,6 +217,11 @@ export default function ActiveBreatheSessionScreen() {
   // Continuous 3s expansive swell on the circular disk (single silky curve, preserves position across pause/resume)
   useEffect(() => {
     if (!isPrepping) return;
+    if (reduceMotion) {
+      cancelAnimation(prepScale);
+      prepScale.value = 1;
+      return;
+    }
     if (isPaused) {
       cancelAnimation(prepScale);
       return;
@@ -228,25 +235,30 @@ export default function ActiveBreatheSessionScreen() {
       duration: remainingPrepMs,
       easing: Easing.out(Easing.sin),
     });
-  }, [isPrepping, isPaused, prepScale]);
+  }, [isPrepping, isPaused, prepScale, reduceMotion]);
 
   // Settling countdown (3 -> 2 -> 1 -> start) with soft digit cross-dissolve
   useEffect(() => {
     if (!isPrepping || isPaused) return;
 
-    cancelAnimation(numberOpacity);
-    numberOpacity.value = 0.35;
-    numberOpacity.value = withTiming(1, {
-      duration: 500,
-      easing: Easing.out(Easing.cubic),
-    });
+    if (!reduceMotion) {
+      cancelAnimation(numberOpacity);
+      numberOpacity.value = 0.35;
+      numberOpacity.value = withTiming(1, {
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
+      });
+    } else {
+      cancelAnimation(numberOpacity);
+      numberOpacity.value = 1;
+    }
 
     const timer = setTimeout(() => {
       setPrepCount((prev) => Math.max(0, prev - 1));
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [isPrepping, prepCount, numberOpacity, isPaused]);
+  }, [isPrepping, prepCount, numberOpacity, isPaused, reduceMotion]);
 
   useEffect(() => {
     return () => {
@@ -366,7 +378,7 @@ export default function ActiveBreatheSessionScreen() {
   // When session completes, guarantee sound is fully stopped
   useEffect(() => {
     if (isCompleted) {
-      stopZenBreathscapeImmediately();
+      stopZenBreathscapeImmediately(breathOwnerRef.current);
     }
   }, [isCompleted]);
 

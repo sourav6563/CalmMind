@@ -359,20 +359,20 @@ const BODY_SCAN_EXPRESS_WEIGHTS: [string, number][] = [
 
 // Complete 15-part head-to-toe Body Scan for 10, 15, and 20-minute sessions
 const BODY_SCAN_FULL_WEIGHTS: [string, number][] = [
-  ['01-welcome', 0.40],
-  ['02-arrive', 0.50],
-  ['03-breath', 0.80],
-  ['04-forehead', 0.90],
-  ['05-face-jaw', 0.90],
+  ['01-welcome', 0.50],
+  ['02-arrive', 0.60],
+  ['03-breath', 0.90],
+  ['04-forehead', 1.00],
+  ['05-face-jaw', 1.00],
   ['06-neck-shoulders', 1.00],
-  ['07-arms-hands', 0.90],
-  ['08-chest', 0.90],
-  ['09-stomach', 0.90],
+  ['07-arms-hands', 1.00],
+  ['08-chest', 1.00],
+  ['09-stomach', 1.00],
   ['10-hips-pelvis', 1.00],
-  ['11-legs-ankles', 0.90],
+  ['11-legs-ankles', 1.00],
   ['12-feet-toes', 1.00],
-  ['13-whole-body', 2.80],
-  ['14-anchor', 3.00],
+  ['13-whole-body', 1.50],
+  ['14-anchor', 1.70],
   ['15-return', 0.0],
 ];
 
@@ -386,16 +386,16 @@ const BREATH_AWARENESS_EXPRESS_WEIGHTS: [string, number][] = [
   ['09-return', 0.00],
 ];
 
-// 10, 15, and 20-minute Breath Awareness: all 9 clips with spacious stillness anchors
+// 10, 15, and 20-minute Breath Awareness: all 9 clips with balanced stillness anchors
 const BREATH_AWARENESS_FULL_WEIGHTS: [string, number][] = [
-  ['01-welcome', 0.40],
-  ['02-natural-breath', 0.50],
-  ['03-anchor', 0.80],
-  ['04-watching', 1.80],
-  ['05-wandering-1', 2.00],
-  ['06-soften-effort', 2.20],
-  ['07-wandering-2', 3.00],
-  ['08-stillness', 3.50],
+  ['01-welcome', 0.60],
+  ['02-natural-breath', 0.80],
+  ['03-anchor', 1.10],
+  ['04-watching', 1.40],
+  ['05-wandering-1', 1.50],
+  ['06-soften-effort', 1.60],
+  ['07-wandering-2', 1.75],
+  ['08-stillness', 1.90],
   ['09-return', 0.00],
 ];
 
@@ -408,16 +408,16 @@ const LOVING_KINDNESS_EXPRESS_WEIGHTS: [string, number][] = [
   ['09-return', 0.00],
 ];
 
-// 10, 15, and 20-minute Loving Kindness: all 9 clips with spacious heart-stillness
+// 10, 15, and 20-minute Loving Kindness: all 9 clips with balanced heart-stillness
 const LOVING_KINDNESS_FULL_WEIGHTS: [string, number][] = [
-  ['01-welcome', 0.40],
-  ['02-heart-breath', 0.50],
-  ['03-wishes-self', 0.90],
-  ['04-loved-one', 1.20],
-  ['05-neutral-person', 1.30],
-  ['06-soften-effort', 1.40],
-  ['07-all-beings', 1.80],
-  ['08-heart-stillness', 3.00],
+  ['01-welcome', 0.60],
+  ['02-heart-breath', 0.80],
+  ['03-wishes-self', 1.10],
+  ['04-loved-one', 1.35],
+  ['05-neutral-person', 1.45],
+  ['06-soften-effort', 1.55],
+  ['07-all-beings', 1.70],
+  ['08-heart-stillness', 1.90],
   ['09-return', 0.00],
 ];
 
@@ -430,16 +430,16 @@ const OPEN_AWARENESS_EXPRESS_WEIGHTS: [string, number][] = [
   ['09-return', 0.00],
 ];
 
-// 10, 15, and 20-minute Open Awareness: all 9 clips with spacious sky-like presence
+// 10, 15, and 20-minute Open Awareness: all 9 clips with balanced sky-like presence
 const OPEN_AWARENESS_FULL_WEIGHTS: [string, number][] = [
-  ['01-welcome', 0.40],
-  ['02-sounds', 0.60],
-  ['03-spacious-body', 0.80],
-  ['04-thoughts-clouds', 1.20],
-  ['05-open-sky', 1.20],
-  ['06-soften-effort', 1.40],
-  ['07-pure-presence', 2.00],
-  ['08-stillness', 3.00],
+  ['01-welcome', 0.60],
+  ['02-sounds', 0.85],
+  ['03-spacious-body', 1.05],
+  ['04-thoughts-clouds', 1.35],
+  ['05-open-sky', 1.40],
+  ['06-soften-effort', 1.55],
+  ['07-pure-presence', 1.75],
+  ['08-stillness', 1.90],
   ['09-return', 0.00],
 ];
 
@@ -463,16 +463,16 @@ const YOGA_NIDRA_15MIN_WEIGHTS: [string, number][] = [
   ['09-awakening-return', 0.00],
 ];
 
-// 20 and 30-minute Yoga Nidra: all 9 clips with deep theta stillness anchors
+// 20 and 30-minute Yoga Nidra: all 9 clips with balanced deep stillness anchors
 const YOGA_NIDRA_FULL_WEIGHTS: [string, number][] = [
-  ['01-welcome', 0.40],
-  ['02-sankalpa-body', 0.50],
-  ['03-rotation-right', 0.60],
-  ['04-rotation-left-back', 0.80],
-  ['05-breath-navel', 1.00],
-  ['06-heaviness-lightness', 1.20],
-  ['07-chidakasha-space', 1.80],
-  ['08-deep-rest-anchor', 2.80],
+  ['01-welcome', 0.55],
+  ['02-sankalpa-body', 0.70],
+  ['03-rotation-right', 0.85],
+  ['04-rotation-left-back', 1.15],
+  ['05-breath-navel', 1.30],
+  ['06-heaviness-lightness', 1.45],
+  ['07-chidakasha-space', 1.65],
+  ['08-deep-rest-anchor', 1.85],
   ['09-awakening-return', 0.00],
 ];
 
@@ -575,7 +575,11 @@ export function buildGuidedSchedule(
     return [];
   }
 
-  const totalSeconds = Math.max(60, Math.round(durationMinutes * 60));
+  const effectiveMinutes =
+    practiceId === 'yoga-nidra'
+      ? Math.max(10, durationMinutes)
+      : Math.max(1, durationMinutes);
+  const totalSeconds = Math.max(60, Math.round(effectiveMinutes * 60));
   const leadInSeconds = 5;
   const closingPadSeconds = 8;
 
@@ -595,11 +599,23 @@ export function buildGuidedSchedule(
     totalWeight > 0 ? availableSilence * (w / totalWeight) : 0,
   );
 
+  // Scale intro caps gently on 15/20/30-min sessions so early cues breathe
+  // naturally and late stillness stretches avoid abrupt multi-minute spikes.
+  const capScale =
+    effectiveMinutes >= 25
+      ? 2.6
+      : effectiveMinutes >= 18
+        ? 2.2
+        : effectiveMinutes >= 14
+          ? 1.5
+          : 1.0;
+
   let overflowSilence = 0;
   let uncappedWeight = 0;
   for (let i = 0; i < sequence.length; i++) {
     const [id, weight] = sequence[i];
-    const cap = openingCaps[id];
+    const baseCap = openingCaps[id];
+    const cap = baseCap !== undefined ? Math.round(baseCap * capScale) : undefined;
     if (cap !== undefined && pauses[i] > cap) {
       overflowSilence += pauses[i] - cap;
       pauses[i] = cap;
