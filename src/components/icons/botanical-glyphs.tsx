@@ -1,4 +1,3 @@
-import React from 'react';
 import { Circle, Path, Rect, Svg } from 'react-native-svg';
 
 import type { TechniqueIcon } from '@/constants/techniques';
@@ -20,8 +19,8 @@ export type BotanicalGlyphProps = {
  * - moon: Pure nocturnal crescent moon (4-7-8 · Sleep)
  * - wind: Two serene, flowing horizontal breath waves (Slow · Reset)
  * - channels: Two mirrored flowing streams with equilibrium dot (Alternate Nostril · Balance)
- * - lotus: 3 serene blooming petals (Sacred stillness)
- * - enso: Open contemplative Zen circle (Silent Meditation · Stillness)
+ * - lotus: 3 serene blooming petals (Sacred stillness · Silent Meditation)
+ * - enso: Open contemplative Zen circle (Stillness)
  * - scan: Minimal seated meditative figure (Body Scan · Relax)
  * - heart: Soft continuous heart outline (Loving Kindness · Kindness)
  * - flower: 4-directional blooming cross mandala (Open Awareness · Presence)
@@ -93,6 +92,12 @@ export function BotanicalGlyph({ icon, color = '#4E7158', size = 28 }: Botanical
           <Path d="M18 8c-3 5-3 12 0 16 3-4 3-11 0-16Z" {...stroke} />
           <Path d="M15.5 21c-5-1-8-5-8-10 4 1 7 5 8 10Z" {...stroke} />
           <Path d="M20.5 21c5-1 8-5 8-10-4 1-7 5-8 10Z" {...stroke} />
+          <Path
+            d="M10.5 26.2c4.5 1.6 10.5 1.6 15 0"
+            {...stroke}
+            strokeWidth={1.6}
+            opacity={0.6}
+          />
         </>
       )}
 

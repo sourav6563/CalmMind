@@ -388,7 +388,7 @@ export const MEDITATIONS: Meditation[] = [
     badgeColor: "cyan",
     durations: [5, 10, 15, 20],
     durationDefault: 5,
-    icon: "enso",
+    icon: "lotus",
     orbTint: ZEN_MEDITATE_TINT,
     prompts: [
       "Rest in stillness",
