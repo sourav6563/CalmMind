@@ -57,54 +57,58 @@ function computeHomeMetrics(
     };
   }
 
-  // Gentle spacing & card compacting first so artwork proportions stay nearly untouched
-  const p1 = Math.min(1, reduction / 75);
-  const expectedSpacingAndCardSavings = Math.round(35 * p1);
-  const topBudget = Math.max(0, reduction - expectedSpacingAndCardSavings);
+  // Compact spacing and cards smoothly first; keep card-to-banner overlap gentle so artwork never gets buried
+  const p1 = Math.min(1, reduction / 140);
+  const heroOverlap = Math.max(24, Math.round(BASE_HERO_OVERLAP - 8 * p1));
+  const overlapDelta = BASE_HERO_OVERLAP - heroOverlap; // smaller overlap slightly increases vertical stack
+  const expectedSpacingAndCardSavings = Math.round(44 * p1);
 
-  // Preserve tall watercolor framing on narrow phones and cap floor so tablets/foldables aren't blocked
-  const minBannerHeight = Math.min(358, Math.max(240, Math.round(windowWidth * 0.92)));
+  const minBannerHeight = Math.min(310, Math.max(216, Math.round(windowWidth * 0.62)));
   const maxBannerDrop = Math.max(0, BASE_BANNER_HEIGHT - minBannerHeight);
-  const bannerDrop = Math.min(maxBannerDrop, Math.round(topBudget * 0.55));
+  const desiredBannerDrop = Math.max(0, reduction - expectedSpacingAndCardSavings + overlapDelta);
+  const bannerDrop = Math.min(maxBannerDrop, desiredBannerDrop);
   const bannerHeight = BASE_BANNER_HEIGHT - bannerDrop;
   const bannerScale = bannerHeight / BASE_BANNER_HEIGHT;
+  const maxReduction = Math.max(0, 44 + maxBannerDrop - 8);
 
-  const settingsOffset = Math.max(8, Math.round(12 - (1 - bannerScale) * 16));
-  const greetingOffset = Math.max(20, Math.round(38 - bannerDrop * 0.22));
-  const minClearanceY = insetTop + greetingOffset + greetingHeight + 16;
-  const maxExtraOverlap = Math.max(0, bannerHeight - BASE_HERO_OVERLAP - minClearanceY);
-  const extraOverlap = Math.min(maxExtraOverlap, Math.max(0, topBudget - bannerDrop));
-  const heroOverlap = BASE_HERO_OVERLAP + extraOverlap;
-  const maxReduction = 35 + maxBannerDrop + maxExtraOverlap;
+  const settingsOffset = Math.max(8, Math.round(12 - (1 - bannerScale) * 10));
+  const greetingOffset = Math.max(24, Math.round(38 - bannerDrop * 0.08));
+  // Ensure greeting always clears top fade cleanly without crowding into top-right settings button
+  const clearsSettingsVertically = greetingOffset >= settingsOffset + 38;
+  const greetingPadH = !clearsSettingsVertically && windowWidth < 375 ? 52 : 24;
+  const greetingTitleSize = Math.max(27, Math.round(35 - (1 - bannerScale) * 16));
+  const greetingTitleLine = Math.round(greetingTitleSize * 1.28);
 
-  // Keep centered greeting clear of top-right settings button on compact/narrow screens
-  const clearsSettingsVertically = greetingOffset >= settingsOffset + 42;
-  const greetingPadH = !clearsSettingsVertically && windowWidth < 400 ? 64 : 24;
+  // Keep greeting clear of card overlap even on compact viewports
+  const safeMinBannerHeight = Math.max(
+    bannerHeight,
+    insetTop + greetingOffset + greetingHeight + heroOverlap + 18
+  );
 
   return {
     isAdjusted: true,
-    bannerHeight,
-    bottomFadeHeight: Math.max(110, heroOverlap + 36),
+    bannerHeight: safeMinBannerHeight,
+    bottomFadeHeight: Math.max(82, Math.round(safeMinBannerHeight * 0.25)),
     settingsTop: insetTop + settingsOffset,
     greetingTop: insetTop + greetingOffset,
     greetingPadH,
-    greetingTitleSize: Math.round(35 - (1 - bannerScale) * 18),
-    greetingTitleLine: Math.round(46 - (1 - bannerScale) * 24),
-    greetingSubSize: bannerScale < 0.92 ? 13 : 14,
-    greetingSubLine: bannerScale < 0.92 ? 18 : 20,
+    greetingTitleSize,
+    greetingTitleLine,
+    greetingSubSize: bannerScale < 0.85 ? 12.5 : bannerScale < 0.94 ? 13 : 14,
+    greetingSubLine: bannerScale < 0.85 ? 17 : bannerScale < 0.94 ? 18.5 : 20,
     heroOverlap,
     practicesGapTop: Math.round(24 - 12 * p1),
-    practicesLabelMb: Math.round(12 - 5 * p1),
-    dualCardMinH: Math.round(168 - 26 * p1),
+    practicesLabelMb: Math.round(12 - 6 * p1),
+    dualCardMinH: Math.round(168 - 28 * p1),
     dualCardPadV: Math.round(16 - 5 * p1),
-    dualCardPadH: p1 > 0.35 ? 10 : 14,
-    dualBadgeSize: Math.round(44 - 6 * p1),
-    dualBadgeMb: Math.round(8 - 4 * p1),
-    dualIconSize: Math.round(24 - 3 * p1),
-    dualDescMb: Math.round(10 - 4 * p1),
-    dualDescSize: p1 > 0.35 ? 11 : 11.5,
-    dualDescLine: p1 > 0.35 ? 14 : 15,
-    scrollPadBottom: 10,
+    dualCardPadH: p1 > 0.45 ? 11 : 14,
+    dualBadgeSize: Math.round(44 - 8 * p1),
+    dualBadgeMb: Math.round(8 - 3 * p1),
+    dualIconSize: Math.round(24 - 5 * p1),
+    dualDescMb: Math.round(10 - 5 * p1),
+    dualDescSize: p1 > 0.45 ? 11 : 11.5,
+    dualDescLine: p1 > 0.45 ? 14 : 15,
+    scrollPadBottom: 12,
     maxReduction,
   };
 }
@@ -199,8 +203,8 @@ export default function HomeScreen() {
       mountedDimensionsRef.current = true;
       return;
     }
-    setReduction(0);
-  }, [windowWidth, windowHeight]);
+    setReduction(initialReduction);
+  }, [initialReduction]);
 
   const handleViewportLayout = useCallback(
     (e: LayoutChangeEvent) => {
@@ -261,7 +265,7 @@ export default function HomeScreen() {
             source={LAKE_IMAGE}
             style={{ width: '100%', height: '100%' }}
             contentFit="cover"
-            contentPosition="center"
+            contentPosition={m.bannerHeight < 360 ? { top: '52%', left: '50%' } : 'center'}
             priority="high"
           />
 
@@ -343,7 +347,7 @@ export default function HomeScreen() {
                 fontSize: m.greetingTitleSize,
                 lineHeight: m.greetingTitleLine,
                 fontWeight: '400',
-                color: '#1E231F',
+                color: '#2C3E32',
                 letterSpacing: -0.2,
                 paddingBottom: 2,
               }}>

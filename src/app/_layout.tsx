@@ -11,6 +11,8 @@ import { ZenColors } from '@/constants/theme';
 import { Platform, StatusBar as RNStatusBar } from 'react-native';
 import * as SystemUI from 'expo-system-ui';
 
+import { prewarmZenAudioAssets } from '@/utils/zen-chime';
+
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 if (Platform.OS === 'android') {
@@ -33,6 +35,7 @@ export default function RootLayout() {
   React.useEffect(() => {
     SystemUI.setBackgroundColorAsync(ZenColors.background).catch(() => {});
     SplashScreen.hideAsync().catch(() => {});
+    prewarmZenAudioAssets();
   }, []);
 
   return (

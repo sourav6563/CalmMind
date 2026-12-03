@@ -668,6 +668,7 @@ let isVoiceMuted = false;
 let activeFinishCallback: (() => void) | null = null;
 let remainingClipMs = 0;
 let clipStartedAtMs = 0;
+let clipReplacedAtMs = 0;
 let clipGeneration = 0;
 let voiceOwnerToken = 0;
 
@@ -759,7 +760,8 @@ export function playGuidedVoiceCue(
     isVoicePaused = false;
     activeFinishCallback = options?.onFinish ?? null;
     remainingClipMs = Math.ceil((cue.durationSec + 0.8) * 1000);
-    clipStartedAtMs = Date.now();
+    clipReplacedAtMs = Date.now();
+    clipStartedAtMs = clipReplacedAtMs;
 
     if (!voicePlayer) {
       voicePlayer = createAudioPlayer(cue.asset, {
@@ -776,8 +778,8 @@ export function playGuidedVoiceCue(
     if (!voiceStatusSub) {
       try {
         voiceStatusSub = voicePlayer.addListener('playbackStatusUpdate', (status) => {
-          // Ignore any stale finish event emitted while replacing sources
-          if (!isVoiceSpeaking || Date.now() - clipStartedAtMs < 1500) {
+          // Ignore any stale finish event emitted right after replacing sources
+          if (!isVoiceSpeaking || isVoicePaused || Date.now() - clipReplacedAtMs < 1200) {
             return;
           }
           if (status.didJustFinish) {

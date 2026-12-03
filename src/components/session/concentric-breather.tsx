@@ -33,7 +33,7 @@ export function ConcentricBreather({
   const { width: windowWidth } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   // Balanced, readable diameter across compact 320dp phones, foldables, and large displays
-  const baseSize = Math.min(Math.max(windowWidth * 0.54, 178), 210);
+  const baseSize = Math.min(Math.max(windowWidth * 0.52, 178), 200);
   const animatedScale = useSharedValue(1);
   const holdPulse = useSharedValue(1);
   const textOpacity = useSharedValue(1);
@@ -262,14 +262,14 @@ export function ConcentricBreather({
         style={{
           width: baseSize * 0.70,
           height: baseSize * 0.70,
-          backgroundColor: 'rgba(255, 255, 255, 0.94)',
+          backgroundColor: 'rgba(255, 255, 255, 0.89)',
           borderWidth: 0.5,
-          borderColor: 'rgba(224, 218, 204, 0.70)',
+          borderColor: 'rgba(224, 218, 204, 0.65)',
           shadowColor: '#2C3E32',
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.08,
-          shadowRadius: 14,
-          elevation: 4,
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: 0.06,
+          shadowRadius: 12,
+          elevation: 2,
         }}>
         <Animated.View
           style={[

@@ -1,20 +1,8 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
-import {
-    Bell,
-    BookOpen,
-    ChevronDown,
-    ChevronUp,
-    Headphones,
-    Music,
-} from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { Bell, Headphones, Music } from "lucide-react-native";
+import { useMemo } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import Animated, {
-  FadeIn,
-  LinearTransition,
-  useReducedMotion,
-} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BotanicalGlyph } from "@/components/icons/botanical-glyphs";
@@ -22,6 +10,7 @@ import { BackArrowIcon } from "@/components/icons/ui-icons";
 import { Badge, getBadgeFg } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { HowToPracticeCard } from "@/components/ui/how-to-practice-card";
 import { getMeditation, MEDITATIONS } from "@/constants/techniques";
 import { useHaptics } from "@/hooks/use-haptics";
 import { canNavigate } from "@/utils/navigation-guard";
@@ -34,7 +23,7 @@ export default function MeditateDetailScreen() {
   const insets = useSafeAreaInsets();
   const haptics = useHaptics();
 
-  const meditation = getMeditation(id) ?? MEDITATIONS[2]; // Default to Body Scan
+  const meditation = getMeditation(id) ?? getMeditation("body-scan") ?? MEDITATIONS[0]; // Default to Body Scan
   const iconColor = getBadgeFg(meditation.badgeColor);
   const isSilentMeditation = meditation.id === "silent";
 
@@ -59,14 +48,6 @@ export default function MeditateDetailScreen() {
     isSilentMeditation ? "silent" : "guided",
     durationOptions
   );
-
-  const [showInstructions, setShowInstructions] = useState<boolean>(false);
-  const reduceMotion = useReducedMotion();
-
-  const toggleInstructions = () => {
-    haptics.tick();
-    setShowInstructions((prev) => !prev);
-  };
 
   const handleStart = () => {
     if (!canNavigate()) return;
@@ -400,57 +381,7 @@ export default function MeditateDetailScreen() {
         </Card>
 
         {/* ── 3. How to Practice (Directly on Screen & Collapsible) ── */}
-        <Animated.View
-          layout={reduceMotion ? undefined : LinearTransition.duration(220)}
-          className="bg-white/90 rounded-3xl border border-zen-border p-3.5 mb-2 shadow-2xs"
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: showInstructions }}
-            accessibilityLabel="How to practice"
-            onPress={toggleInstructions}
-            className="flex-row items-center justify-between active:opacity-75"
-          >
-            <View className="flex-row items-center gap-2.5">
-              <View className="w-6 h-6 rounded-full bg-zen-sage/10 items-center justify-center">
-                <BookOpen size={13} color="#4E7158" strokeWidth={1.8} />
-              </View>
-              <Text className="text-zen-charcoal text-[13px] font-semibold">
-                How to practice
-              </Text>
-              <Text className="text-zen-muted text-[11.5px]">
-                ({meditation.howTo.length} steps)
-              </Text>
-            </View>
-            <View className="flex-row items-center gap-1">
-              {showInstructions ? (
-                <ChevronUp size={15} color="#8B968E" />
-              ) : (
-                <ChevronDown size={15} color="#8B968E" />
-              )}
-            </View>
-          </Pressable>
-
-          {showInstructions && (
-            <Animated.View
-              entering={reduceMotion ? undefined : FadeIn.duration(180)}
-              className="mt-3 pt-3 border-t border-zen-border/50 gap-2.5"
-            >
-              {meditation.howTo.map((step, idx) => (
-                <View key={idx} className="flex-row items-start">
-                  <View className="w-5 h-5 rounded-full bg-zen-sage/12 items-center justify-center mr-2.5 mt-0.5 shrink-0">
-                    <Text className="text-zen-sage text-[11px] font-semibold">
-                      {idx + 1}
-                    </Text>
-                  </View>
-                  <Text className="text-zen-charcoal text-[12.5px] leading-[18px] flex-1">
-                    {step}
-                  </Text>
-                </View>
-              ))}
-            </Animated.View>
-          )}
-        </Animated.View>
+        <HowToPracticeCard steps={meditation.howTo} />
         </View>
       </ScrollView>
 

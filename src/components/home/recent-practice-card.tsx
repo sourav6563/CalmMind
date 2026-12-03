@@ -23,7 +23,9 @@ export function RecentPracticeCard({
 
   const isBreathe = recent.mode === 'breathe';
   const technique = isBreathe ? getTechnique(recent.id) ?? TECHNIQUES[0] : null;
-  const meditation = !isBreathe ? getMeditation(recent.id) ?? MEDITATIONS[2] : null;
+  const meditation = !isBreathe
+    ? (getMeditation(recent.id) ?? getMeditation('body-scan') ?? MEDITATIONS[0])
+    : null;
 
   const title = technique?.name ?? meditation?.name ?? 'Box Breathing';
   const duration = technique?.estimatedMinutes ?? meditation?.durationDefault ?? 4;

@@ -33,8 +33,8 @@ export function MeditationHalo({
 }: MeditationHaloProps) {
   const { width: windowWidth } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
-  // Compact, balanced size harmonizing with the breathing orb across small phones & foldables
-  const baseSize = Math.min(Math.max(windowWidth * 0.54, 184), 210);
+  // Compact, lighter stillness scale harmonizing with the breathing orb across phones & foldables
+  const baseSize = Math.min(Math.max(windowWidth * 0.52, 178), 196);
   const isNarrow = windowWidth < 375;
   const pulse = useSharedValue(1);
   const promptOpacity = useSharedValue(1);
@@ -165,16 +165,16 @@ export function MeditationHalo({
         className="absolute rounded-full items-center justify-center shadow-md"
         style={[
           {
-            width: baseSize * 0.72,
-            height: baseSize * 0.72,
-            backgroundColor: 'rgba(255, 255, 255, 0.94)',
+            width: baseSize * 0.70,
+            height: baseSize * 0.70,
+            backgroundColor: 'rgba(255, 255, 255, 0.89)',
             borderWidth: 0.5,
-            borderColor: 'rgba(224, 218, 204, 0.70)',
+            borderColor: 'rgba(224, 218, 204, 0.65)',
             shadowColor: '#2C3E32',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.08,
-            shadowRadius: 14,
-            elevation: 4,
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.06,
+            shadowRadius: 12,
+            elevation: 2,
             paddingHorizontal: 10,
             paddingVertical: 10,
           },
@@ -195,13 +195,13 @@ export function MeditationHalo({
             maxFontSizeMultiplier={1.15}
             adjustsFontSizeToFit
             minimumFontScale={0.85}
-            className="text-zen-charcoal font-normal text-center"
+            className="text-zen-muted font-normal text-center"
             style={{
               fontFamily: 'serif',
               fontSize: isNarrow ? 12.5 : 13.5,
               lineHeight: isNarrow ? 17 : 18.5,
               letterSpacing: 0.2,
-              color: '#2B302C',
+              color: '#657267',
               textAlign: 'center',
             }}
             numberOfLines={2}

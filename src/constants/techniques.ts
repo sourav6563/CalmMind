@@ -30,7 +30,8 @@ export type TechniqueIcon =
   | "scan"
   | "heart"
   | "focus"
-  | "flower";
+  | "flower"
+  | "enso";
 
 export type BadgeColor =
   | "sage"
@@ -114,30 +115,29 @@ export const TECHNIQUES: Technique[] = [
     ],
   },
   {
-    id: "physiological-sigh",
-    name: "Physiological Sigh",
-    category: "Relief",
-    tagline: "Instant calm when stress hits hard",
-    benefit: "Quickly eases sudden stress or tension",
-    bestFor: "Sudden overwhelm, restlessness, or intense stress",
-    whenToUse: "Sudden overwhelm or when you need a quick reset",
-    feeling: "Quick Relief",
-    rhythmSummary: "In 3s · In+ 1.5s · Out 8s",
-    estimatedMinutes: 1,
-    badgeColor: "amber",
+    id: "slow",
+    name: "Slow Breathing",
+    category: "Steady",
+    tagline: "Quiet your nerves and slow down",
+    benefit: "Steadies your breathing and calms your body",
+    bestFor: "Restlessness, tension, or heavy stress",
+    whenToUse: "Restlessness, busy thoughts, or feeling overwhelmed",
+    feeling: "Overwhelmed",
+    rhythmSummary: "5s In · 5s Out",
+    estimatedMinutes: 2,
+    badgeColor: "lavender",
     phases: [
-      { label: "Inhale", seconds: 3, scale: 1.12 },
-      { label: "Inhale +", seconds: 1.5, scale: INFLATED },
-      { label: "Exhale", seconds: 8, scale: DEFLATED },
+      { label: "Inhale", seconds: 5, scale: INFLATED },
+      { label: "Exhale", seconds: 5, scale: DEFLATED },
     ],
-    cyclesDefault: 5,
-    cycleOptions: [5, 10, 24, 0],
-    icon: "breath",
+    cyclesDefault: 12,
+    cycleOptions: [6, 12, 30, 0],
+    icon: "wind",
     orbTint: ZEN_BREATHE_TINT,
     howTo: [
-      "Breathe in steadily through your nose for 3 seconds",
-      "Without breathing out, take one small extra sniff in through your nose",
-      "Breathe out slowly through your mouth for 8 seconds like a soft sigh",
+      "Breathe in smoothly through your nose for 5 seconds",
+      "Without holding, breathe out softly for 5 seconds",
+      "Keep a calm, steady flow like a gentle wave",
     ],
   },
   {
@@ -169,6 +169,33 @@ export const TECHNIQUES: Technique[] = [
     ],
   },
   {
+    id: "physiological-sigh",
+    name: "Physiological Sigh",
+    category: "Relief",
+    tagline: "Instant calm when stress hits hard",
+    benefit: "Quickly eases sudden stress or tension",
+    bestFor: "Sudden overwhelm, restlessness, or intense stress",
+    whenToUse: "Sudden overwhelm or when you need a quick reset",
+    feeling: "Quick Relief",
+    rhythmSummary: "In 3s · In+ 1.5s · Out 8s",
+    estimatedMinutes: 1,
+    badgeColor: "amber",
+    phases: [
+      { label: "Inhale", seconds: 3, scale: 1.12 },
+      { label: "Inhale +", seconds: 1.5, scale: INFLATED },
+      { label: "Exhale", seconds: 8, scale: DEFLATED },
+    ],
+    cyclesDefault: 5,
+    cycleOptions: [5, 10, 24, 0],
+    icon: "breath",
+    orbTint: ZEN_BREATHE_TINT,
+    howTo: [
+      "Breathe in steadily through your nose for 3 seconds",
+      "Without breathing out, take one small extra sniff in through your nose",
+      "Breathe out slowly through your mouth for 8 seconds like a soft sigh",
+    ],
+  },
+  {
     id: "four-seven-eight",
     name: "4 - 7 - 8",
     category: "Sleep",
@@ -193,32 +220,6 @@ export const TECHNIQUES: Technique[] = [
       "Breathe in quietly through your nose for 4 seconds",
       "Hold your breath gently for 7 seconds — never force it",
       "Breathe out slowly through your mouth for 8 seconds (stop if dizzy)",
-    ],
-  },
-  {
-    id: "slow",
-    name: "Slow Breathing",
-    category: "Steady",
-    tagline: "Quiet your nerves and slow down",
-    benefit: "Steadies your breathing and calms your body",
-    bestFor: "Restlessness, tension, or heavy stress",
-    whenToUse: "Restlessness, busy thoughts, or feeling overwhelmed",
-    feeling: "Overwhelmed",
-    rhythmSummary: "5s In · 5s Out",
-    estimatedMinutes: 2,
-    badgeColor: "lavender",
-    phases: [
-      { label: "Inhale", seconds: 5, scale: INFLATED },
-      { label: "Exhale", seconds: 5, scale: DEFLATED },
-    ],
-    cyclesDefault: 12,
-    cycleOptions: [6, 12, 30, 0],
-    icon: "wind",
-    orbTint: ZEN_BREATHE_TINT,
-    howTo: [
-      "Breathe in smoothly through your nose for 5 seconds",
-      "Without holding, breathe out softly for 5 seconds",
-      "Keep a calm, steady flow like a gentle wave",
     ],
   },
   {
@@ -273,31 +274,6 @@ export const TECHNIQUES: Technique[] = [
 ];
 
 export const MEDITATIONS: Meditation[] = [
-  {
-    id: "silent",
-    name: "Silent Meditation",
-    category: "Stillness",
-    tagline: "Quiet sitting with no spoken guide",
-    benefit: "Rest your mind in peace",
-    bestFor: "Daily quiet time on your own",
-    whenToUse: "Daily quiet time, prayer, or sitting in silence",
-    badgeColor: "cyan",
-    durations: [5, 10, 15, 20],
-    durationDefault: 5,
-    icon: "lotus",
-    orbTint: ZEN_MEDITATE_TINT,
-    prompts: [
-      "Rest in stillness",
-      "Thoughts pass like clouds",
-      "Return to this moment",
-      "Silence is your anchor",
-    ],
-    howTo: [
-      "Sit comfortably with relaxed shoulders and gently close your eyes",
-      "Rest quietly without trying to stop your thoughts",
-      "Let thoughts and sounds pass like clouds until the closing bell",
-    ],
-  },
   {
     id: "breath-awareness",
     name: "Breath Awareness",
@@ -396,9 +372,34 @@ export const MEDITATIONS: Meditation[] = [
       "Rest in open presence",
     ],
     howTo: [
-      "Sit comfortably with eyes closed and listen softly to sounds around you",
+      "Sit comfortably with eyes closed and let your awareness open to all sounds",
       "Let sounds, feelings, and thoughts come and go like clouds in the sky",
       "If you get lost in thought, simply notice it and rest back in openness",
+    ],
+  },
+  {
+    id: "silent",
+    name: "Silent Meditation",
+    category: "Stillness",
+    tagline: "Quiet sitting with no spoken guide",
+    benefit: "Rest your mind in peace",
+    bestFor: "Daily quiet time on your own",
+    whenToUse: "Daily quiet time, prayer, or sitting in silence",
+    badgeColor: "cyan",
+    durations: [5, 10, 15, 20],
+    durationDefault: 5,
+    icon: "enso",
+    orbTint: ZEN_MEDITATE_TINT,
+    prompts: [
+      "Rest in stillness",
+      "Thoughts pass like clouds",
+      "Return to this moment",
+      "Silence is your anchor",
+    ],
+    howTo: [
+      "Sit comfortably with relaxed shoulders and gently close your eyes",
+      "Rest quietly without trying to stop your thoughts",
+      "Let thoughts and sounds pass like clouds until the closing bell",
     ],
   },
   {

@@ -41,6 +41,7 @@ import {
   fadeOutZenMeditationSoundscape,
   isZenMeditationSoundscapeActive,
   MEDITATION_AUDIO_LEVELS,
+  muteZenMeditationSoundscape,
   pauseZenMeditationSoundscape,
   playClosingGong,
   playOpeningBell,
@@ -81,7 +82,7 @@ export default function ActiveMeditationSessionScreen() {
   const insets = useSafeAreaInsets();
   const haptics = useHaptics();
 
-  const meditation = getMeditation(id) ?? MEDITATIONS[2]; // Default to Body Scan
+  const meditation = getMeditation(id) ?? getMeditation("body-scan") ?? MEDITATIONS[0]; // Default to Body Scan
   const isSilentMeditation = meditation.id === "silent";
   const parsedDuration = duration ? parseInt(duration, 10) : undefined;
   const rawMinutes =
@@ -139,49 +140,8 @@ export default function ActiveMeditationSessionScreen() {
         : [],
     [useGuidedVoice, meditation.id, sessionMinutes],
   );
-  const currentHaloPrompt = useMemo(() => {
-    if (useGuidedVoice && voiceSchedule.length > 0) {
-      let activeIdx = -1;
-      for (let i = 0; i < voiceSchedule.length; i++) {
-        if (elapsedSeconds >= voiceSchedule[i].atSecond) {
-          activeIdx = i;
-        } else {
-          break;
-        }
-      }
-      if (activeIdx < 0) return "Rest in quiet stillness";
-      const activeCue = voiceSchedule[activeIdx];
-      const nextCue = voiceSchedule[activeIdx + 1];
-      if (nextCue) {
-        const gapAfterCueSec =
-          nextCue.atSecond - (activeCue.atSecond + activeCue.durationSec);
-        const settleAfterSpeakSec =
-          activeCue.atSecond + Math.ceil(activeCue.durationSec) + 5;
-        if (gapAfterCueSec >= 45 && elapsedSeconds >= settleAfterSpeakSec) {
-          return "Rest in quiet stillness";
-        }
-      }
-      return activeCue.prompt;
-    }
-    if (meditation.prompts.length > 0) {
-      const idx = Math.min(
-        meditation.prompts.length - 1,
-        Math.floor(
-          (elapsedSeconds / Math.max(1, totalSessionSeconds)) *
-            meditation.prompts.length,
-        ),
-      );
-      return meditation.prompts[idx] ?? "Rest in quiet stillness";
-    }
-    return "Rest in quiet stillness";
-  }, [
-    useGuidedVoice,
-    voiceSchedule,
-    elapsedSeconds,
-    meditation.prompts,
-    totalSessionSeconds,
-  ]);
   const lastTriggeredCueIdxRef = useRef(-1);
+  const lastPreDuckedCueIdxRef = useRef(-1);
 
   // Reanimated values for smooth 3s countdown swell
   const reduceMotion = useReducedMotion();
@@ -198,6 +158,7 @@ export default function ActiveMeditationSessionScreen() {
     soundscapeOwnerRef.current = soundscapeOwner;
     voiceOwnerRef.current = voiceOwner;
     lastTriggeredCueIdxRef.current = -1;
+    lastPreDuckedCueIdxRef.current = -1;
     hasPlayedClosingBellRef.current = false;
     prepAccumulatedMsRef.current = 0;
     accumulatedMsRef.current = 0;
@@ -337,7 +298,7 @@ export default function ActiveMeditationSessionScreen() {
     setGuidedVoiceMuted(isMuted);
     if (isMuted) {
       stopSingingBowl();
-      stopZenMeditationSoundscapeImmediately();
+      muteZenMeditationSoundscape(150);
     } else if (!isPaused && !hasPlayedClosingBellRef.current) {
       startZenMeditationSoundscape({
         soundscape: selectedSoundscape,
@@ -446,6 +407,9 @@ export default function ActiveMeditationSessionScreen() {
       const cue = voiceSchedule[idx];
       if (!cue) return;
       lastTriggeredCueIdxRef.current = idx;
+      if (lastPreDuckedCueIdxRef.current < idx) {
+        lastPreDuckedCueIdxRef.current = idx;
+      }
 
       const nextCue = voiceSchedule[idx + 1];
       const silenceAfterCueSec = nextCue
@@ -514,7 +478,13 @@ export default function ActiveMeditationSessionScreen() {
           if (selectedSoundscape !== "silent" && delayMs >= 400) {
             const preDuckDelay = Math.max(0, delayMs - 1400);
             const tDuck = setTimeout(() => {
-              if (!isMutedRef.current) {
+              if (
+                !isMutedRef.current &&
+                !hasPlayedClosingBellRef.current &&
+                idx > lastTriggeredCueIdxRef.current &&
+                idx > lastPreDuckedCueIdxRef.current
+              ) {
+                lastPreDuckedCueIdxRef.current = idx;
                 duckZenMeditationSoundscape(MEDITATION_AUDIO_LEVELS.DUCKED, 1400);
               }
             }, preDuckDelay);
@@ -535,7 +505,7 @@ export default function ActiveMeditationSessionScreen() {
       const t = setTimeout(() => {
         if (!hasPlayedClosingBellRef.current) {
           hasPlayedClosingBellRef.current = true;
-          fadeOutZenMeditationSoundscape(4200);
+          fadeOutZenMeditationSoundscape(4200, false);
           if (endingBell !== "0" && !isMutedRef.current) {
             playClosingGong();
           }
@@ -575,7 +545,7 @@ export default function ActiveMeditationSessionScreen() {
       const totalMs = accumulatedMsRef.current + (Date.now() - runStartedAt);
       const nextSeconds = Math.floor(totalMs / 1000);
 
-      // Verify voice cue trigger directly inside tick() as well
+      // Verify pre-ducking & voice cue triggers directly inside tick() (screen-off Doze resilience)
       if (useGuidedVoice) {
         let latestDueIdx = -1;
         for (let i = 0; i < voiceSchedule.length; i++) {
@@ -583,6 +553,19 @@ export default function ActiveMeditationSessionScreen() {
             latestDueIdx = i;
           } else {
             break;
+          }
+        }
+        const upcomingIdx = Math.max(latestDueIdx + 1, lastTriggeredCueIdxRef.current + 1);
+        const upcomingCue = voiceSchedule[upcomingIdx];
+        if (
+          upcomingCue &&
+          upcomingIdx > lastPreDuckedCueIdxRef.current &&
+          totalMs >= upcomingCue.atSecond * 1000 - 1500 &&
+          nextSeconds < totalSessionSeconds - 6
+        ) {
+          lastPreDuckedCueIdxRef.current = upcomingIdx;
+          if (selectedSoundscape !== "silent" && !isMutedRef.current) {
+            duckZenMeditationSoundscape(MEDITATION_AUDIO_LEVELS.DUCKED, 1400);
           }
         }
         if (
@@ -602,7 +585,7 @@ export default function ActiveMeditationSessionScreen() {
         nextSeconds >= totalSessionSeconds - 5
       ) {
         hasPlayedClosingBellRef.current = true;
-        fadeOutZenMeditationSoundscape(4200);
+        fadeOutZenMeditationSoundscape(4200, false);
         if (endingBell !== "0" && !isMutedRef.current) {
           playClosingGong();
         }
@@ -915,7 +898,7 @@ export default function ActiveMeditationSessionScreen() {
           </View>
         ) : (
           <MeditationHalo
-            currentPrompt={currentHaloPrompt}
+            currentPrompt="Rest in quiet stillness"
             secondsLeft={Math.max(0, totalSessionSeconds - elapsedSeconds)}
             isPaused={isPaused}
             isMinimal={!isGuided}

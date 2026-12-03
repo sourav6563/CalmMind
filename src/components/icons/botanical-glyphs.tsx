@@ -20,8 +20,9 @@ export type BotanicalGlyphProps = {
  * - moon: Pure nocturnal crescent moon (4-7-8 · Sleep)
  * - wind: Two serene, flowing horizontal breath waves (Slow · Reset)
  * - channels: Two mirrored flowing streams with equilibrium dot (Alternate Nostril · Balance)
- * - lotus: 3 serene blooming petals (Silent Meditation · Silence)
- * - scan: Minimal seated meditating figure (Body Scan · Relax)
+ * - lotus: 3 serene blooming petals (Sacred stillness)
+ * - enso: Open contemplative Zen circle (Silent Meditation · Stillness)
+ * - scan: Minimal seated meditative figure (Body Scan · Relax)
  * - heart: Soft continuous heart outline (Loving Kindness · Kindness)
  * - flower: 4-directional blooming cross mandala (Open Awareness · Presence)
  * - focus: Single calm outer ring with center focus anchor (Focus)
@@ -134,6 +135,11 @@ export function BotanicalGlyph({ icon, color = '#4E7158', size = 28 }: Botanical
           <Path d="M12 24c2-6.5 4-10 6-10s4 3.5 6 10" {...stroke} />
           <Path d="M7 26c3.5-10.5 7-15 11-15s7.5 4.5 11 15" {...stroke} opacity={0.6} />
         </>
+      )}
+
+      {/* ── Enso: Open Zen stillness ring (Silent Meditation) ── */}
+      {icon === 'enso' && (
+        <Path d="M24.1 10.7a9.5 9.5 0 1 0 3.1 4.8" {...stroke} />
       )}
     </Svg>
   );

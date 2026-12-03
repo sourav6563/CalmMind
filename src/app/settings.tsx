@@ -95,7 +95,7 @@ export default function SettingsScreen() {
       await Linking.openURL(PLAY_STORE_URL);
     } catch {
       Alert.alert(
-        "calmMind on Google Play",
+        "CalmMind on Google Play",
         "Could not open Google Play Store on this device.",
       );
     }
@@ -103,13 +103,13 @@ export default function SettingsScreen() {
 
   const handleSendFeedback = async () => {
     const { device, os } = getReadableDeviceSummary();
-    const subject = encodeURIComponent(`calmMind Feedback (v${appVersion})`);
+    const subject = encodeURIComponent(`CalmMind Feedback (v${appVersion})`);
     const body = encodeURIComponent(
       [
         "",
         "",
         "---",
-        `App: calmMind v${appVersion}${buildNumber !== undefined ? ` (${buildNumber})` : ""}`,
+        `App: CalmMind v${appVersion}${buildNumber !== undefined ? ` (${buildNumber})` : ""}`,
         `Device: ${device}`,
         `OS: ${os}`,
       ].join("\n"),
@@ -128,9 +128,9 @@ export default function SettingsScreen() {
   const handleShareApp = async () => {
     try {
       await Share.share({
-        title: "calmMind",
+        title: "CalmMind",
         message:
-          "calmMind — A simple, peaceful breathing and meditation app.\n" +
+          "CalmMind — A simple, peaceful breathing and meditation app.\n" +
           PLAY_STORE_URL,
       });
     } catch {
@@ -142,7 +142,7 @@ export default function SettingsScreen() {
     Linking.openURL(PRIVACY_URL).catch(() => {
       Alert.alert(
         "Privacy Policy",
-        "calmMind is 100% offline-first and collects zero personal data. Visit calmmind.live/privacy for details.",
+        "CalmMind is private, ad-free, and collects zero personal data. Visit calmmind.live/privacy for details.",
       );
     });
   };
@@ -151,7 +151,7 @@ export default function SettingsScreen() {
     Linking.openURL(TERMS_URL).catch(() => {
       Alert.alert(
         "Terms & Disclaimer",
-        "calmMind is intended for relaxation and wellness. Visit calmmind.live/terms for details.",
+        "CalmMind is intended for relaxation and wellness. Visit calmmind.live/terms for details.",
       );
     });
   };
@@ -518,7 +518,7 @@ export default function SettingsScreen() {
               color: "#3D423B",
             }}
           >
-            calmMind
+            CalmMind
           </Text>
 
           <Text

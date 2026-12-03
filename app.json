@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "calmMind",
+    "name": "CalmMind",
     "slug": "calmMind",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -11,7 +11,9 @@
       "bundleIdentifier": "com.sourav.calmmind",
       "buildNumber": "1",
       "infoPlist": {
-        "UIBackgroundModes": ["audio"]
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
@@ -69,6 +71,15 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "expo-status-bar": {
+        "style": "dark"
+      },
+      "eas": {
+        "projectId": "a569c205-bcb5-4ef9-9845-be0d8dbf5a2f"
+      }
     }
   }
 }

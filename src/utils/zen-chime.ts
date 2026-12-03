@@ -1,3 +1,4 @@
+import { Asset } from 'expo-asset';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 
@@ -22,6 +23,108 @@ function canUseLockScreenControls(): boolean {
 const BREATH_AMBIENT_ASSET = require('../../assets/sounds/breath-ambient.mp3');
 const MEDITATION_SOUND_ASSET = require('../../assets/sounds/meditation-ambient.mp3');
 const SINGING_BOWL_ASSET = require('../../assets/sounds/singing-bowl.mp3');
+const MEDIA_ARTWORK_ASSET = require('../../assets/images/media-artwork.png');
+
+let cachedLockScreenArtworkUrl: string | null = null;
+let lockScreenArtworkPromise: Promise<string | null> | null = null;
+
+function isSupportedArtworkUrl(uri?: string | null): uri is string {
+  return !!uri && /^(file|https?):\/\//i.test(uri);
+}
+
+/**
+ * Resolves the bundled media cover image to a local `file://` (or `http(s)://` in dev) URL
+ * so `expo-audio`'s native Android `URL(artworkUrl)` parser works 100% offline in release APKs.
+ */
+async function ensureLockScreenArtworkUrl(): Promise<string | null> {
+  if (cachedLockScreenArtworkUrl) return cachedLockScreenArtworkUrl;
+  if (lockScreenArtworkPromise) return lockScreenArtworkPromise;
+
+  lockScreenArtworkPromise = (async () => {
+    try {
+      const moduleAsset = Asset.fromModule(MEDIA_ARTWORK_ASSET);
+      if (!moduleAsset.downloaded) {
+        await moduleAsset.downloadAsync();
+      }
+      const initialCandidate = moduleAsset.localUri ?? moduleAsset.uri;
+      if (isSupportedArtworkUrl(initialCandidate)) {
+        cachedLockScreenArtworkUrl = initialCandidate;
+        return initialCandidate;
+      }
+
+      // On Android release APKs, Asset.fromModule marks bundled drawable names
+      // (e.g. "assets_images_mediaartwork") as downloaded without a file:// scheme.
+      // A fresh Asset instance forces native extraction into app cache as file://.
+      if (moduleAsset.uri) {
+        const cacheAsset = new Asset({
+          name: moduleAsset.name,
+          type: moduleAsset.type,
+          hash: moduleAsset.hash,
+          uri: moduleAsset.uri,
+          width: moduleAsset.width,
+          height: moduleAsset.height,
+        });
+        await cacheAsset.downloadAsync();
+        const extractedCandidate = cacheAsset.localUri ?? cacheAsset.uri;
+        if (isSupportedArtworkUrl(extractedCandidate)) {
+          cachedLockScreenArtworkUrl = extractedCandidate;
+          return extractedCandidate;
+        }
+      }
+    } catch {
+      // Artwork is visual enhancement only; never block playback if unavailable
+    }
+    return null;
+  })().finally(() => {
+    lockScreenArtworkPromise = null;
+  });
+
+  return lockScreenArtworkPromise;
+}
+
+/**
+ * Pre-warms the local `file://` lockscreen artwork cache early at app startup so
+ * `setActiveForLockScreen` always receives `artworkUrl` synchronously on first session start.
+ */
+export function prewarmZenAudioAssets() {
+  void ensureLockScreenArtworkUrl();
+}
+
+function buildLockScreenMetadata(title: string, artworkUrl?: string | null) {
+  return {
+    title,
+    artist: 'CalmMind',
+    ...(artworkUrl ? { artworkUrl } : {}),
+  };
+}
+
+function activatePlayerForLockScreen(
+  player: AudioPlayer,
+  title: string,
+  isStillActive: () => boolean
+) {
+  if (!canUseLockScreenControls()) return;
+  const artworkUrl = cachedLockScreenArtworkUrl;
+  player.setActiveForLockScreen(
+    true,
+    buildLockScreenMetadata(title, artworkUrl),
+    {
+      showSeekForward: false,
+      showSeekBackward: false,
+      isLiveStream: true,
+    }
+  );
+  if (!artworkUrl) {
+    void ensureLockScreenArtworkUrl().then((resolvedUrl) => {
+      if (!resolvedUrl || !isStillActive() || !canUseLockScreenControls()) return;
+      try {
+        player.updateLockScreenMetadata(buildLockScreenMetadata(title, resolvedUrl));
+      } catch {
+        // Player may have been released before async artwork extraction finished
+      }
+    });
+  }
+}
 
 export type SoundscapeId = 'mist' | 'silent';
 
@@ -287,6 +390,7 @@ function rampVolume(
 }
 
 export async function configureAudioMode(): Promise<void> {
+  void ensureLockScreenArtworkUrl();
   if (isAudioConfigured) return;
   if (audioConfigPromise) return audioConfigPromise;
 
@@ -349,22 +453,57 @@ export function prepareZenBreathscape(): number {
 }
 
 let statusSubscription: { remove: () => void } | null = null;
+let breathWatchdog: ReturnType<typeof setInterval> | null = null;
+
+function stopBreathWatchdog() {
+  if (breathWatchdog) {
+    clearInterval(breathWatchdog);
+    breathWatchdog = null;
+  }
+}
+
+function ensureBreathPlayingFromWatchdog() {
+  if (!soundPlayer || !isSessionActive || isSlowDownActive || isBreathPaused || isMutedGlobal) {
+    return;
+  }
+  try {
+    soundPlayer.loop = true;
+    if (!soundPlayer.playing) {
+      // Watchdog only rescues missed track-end loops, never overriding mid-track OS focus pauses
+      const atTrackEnd =
+        soundPlayer.duration > 1 &&
+        soundPlayer.currentTime >= soundPlayer.duration - 0.8;
+      if (!atTrackEnd) return;
+      suppressAutoPauseUntilMs = Date.now() + 900;
+      void soundPlayer.seekTo(0);
+      soundPlayer.volume = currentAudioVolume > 0.002 ? currentAudioVolume : currentTargetVolume;
+      soundPlayer.play();
+    }
+  } catch {
+    // Graceful fallback
+  }
+}
+
+function startBreathWatchdog() {
+  stopBreathWatchdog();
+  breathWatchdog = setInterval(() => {
+    ensureBreathPlayingFromWatchdog();
+  }, 5000);
+}
 
 function syncBreathLockScreenControls(active: boolean) {
   if (!soundPlayer || !canUseLockScreenControls()) return;
   try {
     if (active && !isMutedGlobal) {
-      soundPlayer.setActiveForLockScreen(
-        true,
-        {
-          title: 'Breathing Practice',
-          artist: 'CalmMind',
-        },
-        {
-          showSeekForward: false,
-          showSeekBackward: false,
-          isLiveStream: true,
-        }
+      const targetPlayer = soundPlayer;
+      activatePlayerForLockScreen(
+        targetPlayer,
+        'Breathing Practice',
+        () =>
+          soundPlayer === targetPlayer &&
+          isSessionActive &&
+          !isSlowDownActive &&
+          !isMutedGlobal
       );
     } else {
       soundPlayer.setActiveForLockScreen(false);
@@ -385,6 +524,7 @@ function setupStatusListener(player: AudioPlayer) {
         try {
           suppressAutoPauseUntilMs = Date.now() + 900;
           player.loop = true;
+          void player.seekTo(0);
           player.volume = currentAudioVolume;
           player.play();
         } catch {
@@ -489,10 +629,11 @@ export function startZenBreathscape(options?: {
       }
 
       suppressAutoPauseUntilMs = Date.now() + 900;
-      syncBreathLockScreenControls(true);
       soundPlayer.volume = 0;
       currentAudioVolume = 0;
       soundPlayer.play();
+      syncBreathLockScreenControls(true);
+      startBreathWatchdog();
 
       rampVolume(
         soundPlayer,
@@ -616,6 +757,7 @@ export function pauseZenBreathscape() {
   isBreathPaused = true;
   suppressAutoResumeUntilMs = Date.now() + 450;
   clearFade();
+  stopBreathWatchdog();
   try {
     if (soundPlayer && isSessionActive) {
       if (!soundPlayer.playing || currentAudioVolume < 0.005) {
@@ -624,7 +766,7 @@ export function pauseZenBreathscape() {
         soundPlayer.pause();
         return;
       }
-      rampVolume(soundPlayer, currentAudioVolume, 0, 80, 'slow-out', () => {
+      rampVolume(soundPlayer, currentAudioVolume, 0, 140, 'slow-out', () => {
         if (!isBreathPaused && isSessionActive) return;
         try {
           soundPlayer?.pause();
@@ -656,8 +798,9 @@ export function resumeZenBreathscape(options?: { remainingSeconds?: number }) {
       soundPlayer.loop = true;
       soundPlayer.volume = startVol;
       currentAudioVolume = startVol;
-      syncBreathLockScreenControls(true);
       soundPlayer.play();
+      syncBreathLockScreenControls(true);
+      startBreathWatchdog();
 
       const remainingSec = options?.remainingSeconds ?? currentPhaseTotalSeconds;
       const remainingMs = Math.max(400, remainingSec * 1000);
@@ -705,6 +848,7 @@ export function setZenBreathscapeMuted(isMuted: boolean) {
   try {
     if (soundPlayer && isSessionActive) {
       if (isMuted) {
+        stopBreathWatchdog();
         suppressAutoResumeUntilMs = Date.now() + 450;
         syncBreathLockScreenControls(false);
         if (!soundPlayer.playing && currentAudioVolume < 0.005) {
@@ -731,11 +875,12 @@ export function setZenBreathscapeMuted(isMuted: boolean) {
         }
         const startVol = soundPlayer.playing ? currentAudioVolume : 0;
         suppressAutoPauseUntilMs = Date.now() + 900;
-        syncBreathLockScreenControls(true);
         soundPlayer.loop = true;
         soundPlayer.volume = startVol;
         currentAudioVolume = startVol;
         soundPlayer.play();
+        syncBreathLockScreenControls(true);
+        startBreathWatchdog();
         const unmuteMode: RampMode =
           currentBreathPhaseKind === 'inhale' ? 'inhale' : 'smooth';
         rampVolume(
@@ -763,6 +908,7 @@ export function slowDownZenBreathscape(
   onComplete?: () => void
 ) {
   isSlowDownActive = true;
+  stopBreathWatchdog();
   try {
     if (soundPlayer && isSessionActive && !isMutedGlobal && !isBreathPaused) {
       const dissolveDuration = Math.max(800, durationMs);
@@ -808,6 +954,7 @@ export function stopZenBreathscapeImmediately(ownerToken?: number) {
     return;
   }
   clearFade();
+  stopBreathWatchdog();
   isSessionActive = false;
   isSlowDownActive = false;
   isBreathPaused = false;
@@ -834,6 +981,7 @@ export function releaseZenBreathscape(ownerToken?: number) {
     return;
   }
   clearFade();
+  stopBreathWatchdog();
   isSessionActive = false;
   isSlowDownActive = false;
   isBreathPaused = false;
@@ -970,6 +1118,7 @@ let isMeditationSessionActive = false;
 let isMeditationPreRoll = false;
 let isMeditationPaused = false;
 let isMeditationClosingFade = false;
+let isMeditationMutedTransition = false;
 let meditationBaselineVolume: number = MEDITATION_AUDIO_LEVELS.BASELINE;
 let isMeditationDucked = false;
 let isMeditationBreathWaveDesired = false;
@@ -1164,7 +1313,13 @@ function rampMeditationVolume(
 }
 
 function ensureMeditationPlaying(fromWatchdog = false) {
-  if (!meditationPlayer || !isMeditationSessionActive || isMeditationPaused || isMeditationClosingFade) {
+  if (
+    !meditationPlayer ||
+    !isMeditationSessionActive ||
+    isMeditationPaused ||
+    isMeditationClosingFade ||
+    isMeditationMutedTransition
+  ) {
     return;
   }
   try {
@@ -1178,9 +1333,14 @@ function ensureMeditationPlaying(fromWatchdog = false) {
         if (!atTrackEnd) return;
       }
       suppressMedAutoPauseUntilMs = Date.now() + 900;
+      if (fromWatchdog) {
+        void meditationPlayer.seekTo(0);
+      }
       meditationPlayer.volume = meditationFadeInterval
         ? meditationCurrentVolume
-        : getMeditationTargetVolume();
+        : meditationCurrentVolume > 0.002
+          ? meditationCurrentVolume
+          : getMeditationTargetVolume();
       meditationPlayer.play();
     }
   } catch {
@@ -1213,6 +1373,7 @@ function attachMeditationLoopSafety(player: AudioPlayer) {
         try {
           suppressMedAutoPauseUntilMs = Date.now() + 900;
           player.loop = true;
+          void player.seekTo(0);
           player.volume = meditationCurrentVolume || getMeditationTargetVolume();
           player.play();
         } catch {
@@ -1292,31 +1453,28 @@ function startConfiguredMeditationPlayer(sessionTitle?: string) {
     // ignore initial seek error before load
   }
   attachMeditationLoopSafety(meditationPlayer);
-  if (canUseLockScreenControls()) {
-    try {
-      meditationPlayer.setActiveForLockScreen(
-        true,
-        {
-          title: sessionTitle ?? 'Meditation',
-          artist: 'CalmMind',
-        },
-        {
-          showSeekForward: false,
-          showSeekBackward: false,
-          isLiveStream: true,
-        }
-      );
-    } catch {
-      // Graceful fallback if lock-screen controls are unavailable
-    }
-  }
-
   if (isMeditationPaused || isMeditationClosingFade) {
     return;
   }
 
   suppressMedAutoPauseUntilMs = Date.now() + 900;
   meditationPlayer.play();
+  if (canUseLockScreenControls()) {
+    try {
+      const targetPlayer = meditationPlayer;
+      const title = sessionTitle ?? 'Meditation';
+      activatePlayerForLockScreen(
+        targetPlayer,
+        title,
+        () =>
+          meditationPlayer === targetPlayer &&
+          isMeditationSessionActive &&
+          !isMeditationClosingFade
+      );
+    } catch {
+      // Graceful fallback if lock-screen controls are unavailable
+    }
+  }
 }
 
 export function prepareZenMeditationSoundscape(options?: {
@@ -1331,6 +1489,7 @@ export function prepareZenMeditationSoundscape(options?: {
     prepareSingingBowl();
     isMeditationPaused = false;
     isMeditationClosingFade = false;
+    isMeditationMutedTransition = false;
     isMeditationDucked = false;
     isMeditationBreathWaveDesired = false;
     meditationBaselineVolume = 0;
@@ -1393,13 +1552,16 @@ export function startZenMeditationSoundscape(options?: {
     const isSilent = soundscape === 'silent';
     const startOwner = meditationOwnerToken;
     const reusePreRollPlayer =
-      isMeditationSessionActive && isMeditationPreRoll && !!meditationPlayer;
+      isMeditationSessionActive &&
+      (isMeditationPreRoll || isMeditationMutedTransition) &&
+      !!meditationPlayer;
 
     meditationStartGen += 1;
     isMeditationSessionActive = true;
     isMeditationPreRoll = false;
     isMeditationPaused = false;
     isMeditationClosingFade = false;
+    isMeditationMutedTransition = false;
     isMeditationDucked = !!options?.initiallyDucked;
     isMeditationBreathWaveDesired = !isSilent && !options?.initiallyDucked;
     meditationBaselineVolume = isSilent
@@ -1408,15 +1570,17 @@ export function startZenMeditationSoundscape(options?: {
     clearMeditationFade();
     const startGen = meditationFadeGen;
 
-    // Seamless transition from 3s silent pre-roll: keep existing player & ForegroundService alive
-    // without tearing down or restarting the lockscreen service (safe if locked during countdown).
+    // Seamless transition from 3s silent pre-roll (or interrupted mute fade): keep existing player &
+    // ForegroundService alive without seek-flushing an actively streaming continuous drone.
     if (reusePreRollPlayer && meditationPlayer) {
       meditationPlayer.loop = true;
       meditationPlayer.volume = meditationCurrentVolume;
-      try {
-        void meditationPlayer.seekTo(0);
-      } catch {
-        // ignore seek errors
+      if (!meditationPlayer.playing) {
+        try {
+          void meditationPlayer.seekTo(0);
+        } catch {
+          // ignore seek errors
+        }
       }
       if (!isMeditationPaused && !isMeditationClosingFade) {
         suppressMedAutoPauseUntilMs = Date.now() + 900;
@@ -1501,6 +1665,9 @@ export function duckZenMeditationSoundscape(
   duckedVolume = MEDITATION_AUDIO_LEVELS.DUCKED,
   durationMs = 1200,
 ) {
+  if (isMeditationClosingFade || isMeditationMutedTransition) {
+    return;
+  }
   const wasDucked = isMeditationDucked;
   isMeditationDucked = true;
   isMeditationBreathWaveDesired = false;
@@ -1533,6 +1700,9 @@ export function unduckZenMeditationSoundscape(
   durationMs = 3200,
   enableBreathWave = false,
 ) {
+  if (isMeditationClosingFade || isMeditationMutedTransition) {
+    return;
+  }
   const wasDucked = isMeditationDucked;
   isMeditationDucked = false;
   isMeditationBreathWaveDesired = enableBreathWave;
@@ -1574,6 +1744,7 @@ export function unduckZenMeditationSoundscape(
 export function pauseZenMeditationSoundscape() {
   if (!meditationPlayer || !isMeditationSessionActive) return;
   isMeditationPaused = true;
+  isMeditationMutedTransition = false;
   suppressMedAutoResumeUntilMs = Date.now() + 450;
   clearMeditationFade();
   try {
@@ -1583,7 +1754,7 @@ export function pauseZenMeditationSoundscape() {
       meditationPlayer.pause();
       return;
     }
-    rampMeditationVolume(meditationCurrentVolume, 0, 80, () => {
+    rampMeditationVolume(meditationCurrentVolume, 0, 150, () => {
       if (!isMeditationPaused && isMeditationSessionActive) return;
       try {
         meditationPlayer?.pause();
@@ -1599,6 +1770,7 @@ export function pauseZenMeditationSoundscape() {
 export function resumeZenMeditationSoundscape(targetVolume?: number) {
   if (!meditationPlayer || !isMeditationSessionActive) return;
   isMeditationPaused = false;
+  isMeditationMutedTransition = false;
   if (isMeditationClosingFade) {
     meditationPlayer.pause();
     return;
@@ -1619,7 +1791,7 @@ export function resumeZenMeditationSoundscape(targetVolume?: number) {
       rampMeditationVolume(
         startVol,
         target,
-        700,
+        1000,
         () => {
           if (
             isMeditationBreathWaveDesired &&
@@ -1638,9 +1810,38 @@ export function resumeZenMeditationSoundscape(targetVolume?: number) {
   }
 }
 
-export function fadeOutZenMeditationSoundscape(durationMs = 3500) {
+/**
+ * Smoothly fades ambient sound to zero before releasing lockscreen controls on mid-session mute,
+ * avoiding an abrupt speaker pop or cut.
+ */
+export function muteZenMeditationSoundscape(durationMs = 150) {
+  if (!meditationPlayer || !isMeditationSessionActive) return;
+  if (!meditationPlayer.playing || meditationCurrentVolume < 0.005) {
+    stopZenMeditationSoundscapeImmediately();
+    return;
+  }
+  const muteOwner = meditationOwnerToken;
+  isMeditationMutedTransition = true;
+  isMeditationBreathWaveDesired = false;
+  clearMeditationFade();
+  try {
+    rampMeditationVolume(meditationCurrentVolume, 0, durationMs, () => {
+      if (isMeditationMutedTransition && muteOwner === meditationOwnerToken) {
+        stopZenMeditationSoundscapeImmediately(muteOwner);
+      }
+    });
+  } catch {
+    stopZenMeditationSoundscapeImmediately(muteOwner);
+  }
+}
+
+export function fadeOutZenMeditationSoundscape(
+  durationMs = 3500,
+  pauseOnComplete = true,
+) {
   if (!meditationPlayer || !isMeditationSessionActive) return;
   isMeditationClosingFade = true;
+  isMeditationMutedTransition = false;
   isMeditationBreathWaveDesired = false;
   stopMeditationWatchdog();
   try {
@@ -1649,7 +1850,9 @@ export function fadeOutZenMeditationSoundscape(durationMs = 3500) {
         if (meditationPlayer) {
           meditationPlayer.volume = 0;
           meditationCurrentVolume = 0;
-          meditationPlayer.pause();
+          if (pauseOnComplete) {
+            meditationPlayer.pause();
+          }
         }
       } catch {
         // ignore
@@ -1671,6 +1874,7 @@ export function stopZenMeditationSoundscapeImmediately(ownerToken?: number) {
   isMeditationPreRoll = false;
   isMeditationPaused = false;
   isMeditationClosingFade = false;
+  isMeditationMutedTransition = false;
   isMeditationDucked = false;
   isMeditationBreathWaveDesired = false;
   suppressMedAutoPauseUntilMs = 0;
@@ -1701,6 +1905,7 @@ export function releaseZenMeditationSoundscape(ownerToken?: number) {
   isMeditationPreRoll = false;
   isMeditationPaused = false;
   isMeditationClosingFade = false;
+  isMeditationMutedTransition = false;
   isMeditationDucked = false;
   isMeditationBreathWaveDesired = false;
   suppressMedAutoPauseUntilMs = 0;
