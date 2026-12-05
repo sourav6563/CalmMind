@@ -48,7 +48,7 @@ export default function RootLayout() {
           animation: 'fade',
         }}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="settings" />
         <Stack.Screen name="breathe/[technique]" />
         <Stack.Screen
           name="breathe/session/[technique]"

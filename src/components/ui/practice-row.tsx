@@ -52,7 +52,9 @@ export function PracticeRow({
           style={{ marginLeft: 12, flex: 1, justifyContent: 'center' }}>
           <Text
             className="text-zen-charcoal text-[16px] font-semibold"
-            maxFontSizeMultiplier={1.25}
+            maxFontSizeMultiplier={1.2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
             style={{ fontFamily: 'serif', fontSize: 16, fontWeight: '600', color: '#222522' }}
             numberOfLines={1}>
             {title}
@@ -77,7 +79,7 @@ export function PracticeRow({
             paddingHorizontal: 10,
             paddingVertical: 4,
             borderRadius: 999,
-            minWidth: 74,
+            minWidth: 68,
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,

@@ -163,45 +163,49 @@ export default function SettingsScreen() {
     >
       {/* ── Top Bar ─────────────────────────────────────────── */}
       <View
-        className="px-5 pb-3 flex-row items-center justify-between"
+        className="border-b border-[#DFDACE]/40"
         style={{
           paddingTop: insets.top + 8,
-          paddingHorizontal: 20,
           borderBottomWidth: 1,
           borderBottomColor: "rgba(223, 218, 206, 0.4)",
         }}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={12}
-          onPress={() => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace("/(tabs)");
-            }
-          }}
-          className="w-10 h-10 rounded-full items-center justify-center -ml-1 active:opacity-60"
+        <View
+          className="px-5 pb-3 flex-row items-center justify-between w-full max-w-lg self-center"
+          style={{ paddingHorizontal: 20 }}
         >
-          <BackArrowIcon size={20} color="#222522" />
-        </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={10}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/(tabs)");
+              }
+            }}
+            className="w-11 h-11 rounded-full items-center justify-center -ml-2 active:opacity-60"
+          >
+            <BackArrowIcon size={20} color="#222522" />
+          </Pressable>
 
-        <Text
-          className="text-zen-charcoal text-xl font-semibold"
-          style={{
-            fontFamily: "serif",
-            fontSize: 20,
-            fontWeight: "600",
-            color: "#222522",
-            letterSpacing: 0.2,
-          }}
-        >
-          Settings
-        </Text>
+          <Text
+            className="text-zen-charcoal text-xl font-semibold"
+            style={{
+              fontFamily: "serif",
+              fontSize: 20,
+              fontWeight: "600",
+              color: "#222522",
+              letterSpacing: 0.2,
+            }}
+          >
+            Settings
+          </Text>
 
-        {/* Balance spacer */}
-        <View className="w-10" />
+          {/* Balance spacer */}
+          <View className="w-11" />
+        </View>
       </View>
 
       <ScrollView
@@ -209,9 +213,10 @@ export default function SettingsScreen() {
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingTop: 20,
-          paddingBottom: insets.bottom + 40,
+          paddingBottom: Math.max(insets.bottom + 24, 40),
         }}
       >
+        <View className="w-full max-w-lg self-center">
         {/* Unified Clean Settings Card */}
         <Card
           className="overflow-hidden p-0 bg-white border border-[#E9E5DC]"
@@ -528,8 +533,9 @@ export default function SettingsScreen() {
               marginTop: 3,
             }}
           >
-            Version {appVersion} · Ad-free & private
+            Version {appVersion}
           </Text>
+        </View>
         </View>
       </ScrollView>
     </View>

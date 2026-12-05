@@ -19,11 +19,12 @@ export default function MeditateTabScreen() {
     >
       {/* ── Zen Header ─────────────────────────────────────────── */}
       <View
-        className="px-6 pb-2"
+        className="px-6 pb-2 w-full self-center"
         style={{
           paddingTop: insets.top + 16,
           paddingHorizontal: 24,
           paddingBottom: 12,
+          maxWidth: 560,
         }}
       >
         <Text
@@ -50,9 +51,10 @@ export default function MeditateTabScreen() {
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingTop: 16,
-          paddingBottom: insets.bottom + 80,
+          paddingBottom: 28,
         }}
       >
+        <View className="w-full self-center" style={{ maxWidth: 560 }}>
         {/* Meditation Cards */}
         {practices.map((meditation) => (
           <PracticeRow
@@ -67,6 +69,7 @@ export default function MeditateTabScreen() {
             }}
           />
         ))}
+        </View>
       </ScrollView>
     </View>
   );

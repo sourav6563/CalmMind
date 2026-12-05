@@ -6,18 +6,23 @@ import { Badge, getBadgeFg } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { getMeditation, getTechnique, MEDITATIONS, TECHNIQUES } from '@/constants/techniques';
 import { useHaptics } from '@/hooks/use-haptics';
+import type { SavedPracticeTiming } from '@/utils/practice-preferences';
 import type { RecentSessionItem } from '@/utils/recent-sessions';
 
 export type RecentPracticeCardProps = {
   recent: RecentSessionItem;
+  savedTiming?: SavedPracticeTiming | null;
   isNewUser: boolean;
   onPressSession: (url: string) => void;
+  cardPadV?: number;
 };
 
 export function RecentPracticeCard({
   recent,
+  savedTiming,
   isNewUser,
   onPressSession,
+  cardPadV = 14,
 }: RecentPracticeCardProps) {
   const haptics = useHaptics();
 
@@ -28,7 +33,12 @@ export function RecentPracticeCard({
     : null;
 
   const title = technique?.name ?? meditation?.name ?? 'Box Breathing';
-  const duration = technique?.estimatedMinutes ?? meditation?.durationDefault ?? 4;
+  const isOpenFlow = isBreathe && !!savedTiming?.isOpenFlow;
+  const duration = savedTiming?.minutes ?? technique?.estimatedMinutes ?? meditation?.durationDefault ?? 2;
+  const durationDisplay = isOpenFlow ? 'Open Flow' : `${duration} min`;
+  const durationA11y = isOpenFlow
+    ? 'Open Flow'
+    : `${duration} ${duration === 1 ? 'minute' : 'minutes'}`;
   const icon = technique?.icon ?? meditation?.icon ?? 'box';
   const badgeColor = technique?.badgeColor ?? meditation?.badgeColor ?? 'sage';
   const categoryLabel = isBreathe ? 'Breath' : 'Meditation';
@@ -46,13 +56,13 @@ export function RecentPracticeCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${isNewUser ? 'Quick reset' : 'Recent practice'}: ${title}, ${categoryLabel}, ${duration} minutes. Tap to view and ${isNewUser ? 'start' : 'continue'} practice.`}
+      accessibilityLabel={`${isNewUser ? 'Quick reset' : 'Recent practice'}: ${title}, ${categoryLabel}, ${durationA11y}. Tap to view and ${isNewUser ? 'start' : 'continue'} practice.`}
       onPress={handlePress}
       className="active:scale-[0.985]">
       <Card
         className="overflow-hidden"
         style={{
-          paddingVertical: 14,
+          paddingVertical: cardPadV,
           paddingHorizontal: 16,
           borderRadius: 20,
           backgroundColor: '#FFFFFF',
@@ -64,7 +74,9 @@ export function RecentPracticeCard({
           shadowRadius: 8,
           elevation: 2,
         }}>
-        <View className="flex-row items-center justify-between">
+        <View
+          pointerEvents="none"
+          className="flex-row items-center justify-between">
           {/* Left: Botanical Emblem + Title & Meta */}
           <View className="flex-row items-center flex-1 pr-2.5">
             <Badge color={badgeColor} size={44} className="mr-3">
@@ -92,6 +104,9 @@ export function RecentPracticeCard({
               {/* Practice Name */}
               <Text
                 className="text-zen-charcoal text-lg font-semibold"
+                maxFontSizeMultiplier={1.2}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
                 style={{
                   fontFamily: 'serif',
                   fontSize: 18,
@@ -107,14 +122,15 @@ export function RecentPracticeCard({
               <Text
                 className="text-zen-muted text-xs mt-0.5 font-medium"
                 style={{ color: '#6B7068', fontSize: 12 }}>
-                {categoryLabel} • {duration} min
+                {categoryLabel} • {durationDisplay}
               </Text>
             </View>
           </View>
 
-          {/* Right: Tactile Action Button */}
+          {/* Right: Tactile Action Pill (non-interactive visual inside outer Pressable) */}
           <View
-            className="items-center justify-center px-4 py-2 rounded-full active:opacity-90"
+            pointerEvents="none"
+            className="items-center justify-center px-4 py-2 rounded-full"
             style={{
               backgroundColor: '#4E7158',
               shadowColor: '#4E7158',

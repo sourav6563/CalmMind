@@ -23,7 +23,7 @@ export function HowToPracticeCard({ steps, handHint }: HowToPracticeCardProps) {
   };
 
   return (
-    <View className="bg-white/90 rounded-3xl border border-zen-border p-3.5 mb-2 shadow-2xs">
+    <View className="bg-white/90 rounded-3xl border border-zen-border py-3 px-3.5 mb-2 shadow-2xs">
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: isExpanded }}
@@ -52,7 +52,7 @@ export function HowToPracticeCard({ steps, handHint }: HowToPracticeCardProps) {
       </Pressable>
 
       {isExpanded && (
-        <View className="mt-3 pt-3 border-t border-zen-border/50 gap-2.5">
+        <View className="mt-2 pt-2 border-t border-zen-border/50 gap-2">
           {steps.map((step, idx) => (
             <View key={idx} className="flex-row items-start">
               <View className="w-5 h-5 rounded-full bg-zen-sage/12 items-center justify-center mr-2.5 mt-0.5 shrink-0">

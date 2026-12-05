@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, LayoutChangeEvent, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RecentPracticeCard } from '@/components/home/recent-practice-card';
@@ -17,99 +17,128 @@ import { useRecentSession } from '@/utils/recent-sessions';
 
 const LAKE_IMAGE = require('@/assets/images/draft-home-slate-mist.webp');
 
-const BASE_BANNER_HEIGHT = 460;
-const BASE_HERO_OVERLAP = 32;
-const MIN_ONE_FRAME_VIEWPORT_H = 440;
+const MIN_PORTRAIT_ONE_FRAME_H = 480;
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function lerpInt(start: number, end: number, t: number): number {
+  return Math.round(start + (end - start) * clamp(t, 0, 1));
+}
 
 function computeHomeMetrics(
-  reduction: number,
+  usableH: number,
   windowWidth: number,
+  windowHeight: number,
   insetTop: number,
-  insetBottom: number,
-  greetingHeight: number
+  greetingHeight: number,
+  measuredCardsH: number | null
 ) {
-  if (reduction <= 0) {
+  const isLandscapeOrSplit = usableH < MIN_PORTRAIT_ONE_FRAME_H || windowWidth > windowHeight;
+  const isTabletWidth = windowWidth >= 600;
+
+  if (isLandscapeOrSplit) {
+    const bannerHeight = clamp(Math.round(usableH * 0.46), 210, 320);
     return {
-      isAdjusted: false,
-      bannerHeight: BASE_BANNER_HEIGHT,
-      bottomFadeHeight: 110,
-      settingsTop: insetTop + 12,
-      greetingTop: insetTop + 38,
-      greetingPadH: 24,
-      greetingTitleSize: 35,
-      greetingTitleLine: 46,
-      greetingSubSize: 14,
-      greetingSubLine: 20,
-      heroOverlap: BASE_HERO_OVERLAP,
-      practicesGapTop: 24,
-      practicesLabelMb: 12,
-      dualCardMinH: 168,
-      dualCardPadV: 16,
+      shouldLockBounce: false,
+      bannerHeight,
+      topFadeHeight: Math.max(120, insetTop + 106),
+      bottomFadeHeight: Math.max(82, Math.round(bannerHeight * 0.25)),
+      settingsTop: insetTop + 10,
+      greetingTop: insetTop + 36,
+      greetingPadH: windowWidth < 460 ? 52 : 24,
+      greetingTitleSize: 31,
+      greetingTitleLine: 40,
+      greetingSubSize: 13.5,
+      greetingSubLine: 19,
+      heroOverlap: 26,
+      recentPadV: 13,
+      practicesGapTop: 16,
+      practicesLabelMb: 10,
+      dualCardMinH: 148,
+      dualCardPadV: 13,
       dualCardPadH: 14,
-      dualBadgeSize: 44,
-      dualBadgeMb: 8,
-      dualIconSize: 24,
-      dualDescMb: 10,
+      dualBadgeSize: 40,
+      dualBadgeMb: 7,
+      dualIconSize: 21,
+      dualDescMb: 8,
       dualDescSize: 11.5,
       dualDescLine: 15,
-      scrollPadBottom: insetBottom + 40,
-      maxReduction: 0,
+      scrollPadBottom: 28,
     };
   }
 
-  // Compact spacing and cards smoothly first; keep card-to-banner overlap gentle so artwork never gets buried
-  const p1 = Math.min(1, reduction / 140);
-  const heroOverlap = Math.max(24, Math.round(BASE_HERO_OVERLAP - 8 * p1));
-  const overlapDelta = BASE_HERO_OVERLAP - heroOverlap; // smaller overlap slightly increases vertical stack
-  const expectedSpacingAndCardSavings = Math.round(44 * p1);
+  // Smooth continuous scale across all portrait phone heights (520dp compact -> 860dp+ large)
+  const t = clamp((usableH - 520) / (860 - 520), 0, 1);
 
-  const minBannerHeight = Math.min(310, Math.max(216, Math.round(windowWidth * 0.62)));
-  const maxBannerDrop = Math.max(0, BASE_BANNER_HEIGHT - minBannerHeight);
-  const desiredBannerDrop = Math.max(0, reduction - expectedSpacingAndCardSavings + overlapDelta);
-  const bannerDrop = Math.min(maxBannerDrop, desiredBannerDrop);
-  const bannerHeight = BASE_BANNER_HEIGHT - bannerDrop;
-  const bannerScale = bannerHeight / BASE_BANNER_HEIGHT;
-  const maxReduction = Math.max(0, 44 + maxBannerDrop - 8);
+  const heroOverlap = lerpInt(24, 32, t);
+  const recentPadV = lerpInt(12, 14, t);
+  const practicesGapTop = lerpInt(14, 22, t);
+  const practicesLabelMb = lerpInt(8, 11, t);
+  const dualCardMinH = lerpInt(140, 156, t);
+  const dualCardPadV = lerpInt(12, 14, t);
+  const dualCardPadH = windowWidth < 360 ? 11 : 14;
+  const dualBadgeSize = lerpInt(38, 42, t);
+  const dualBadgeMb = lerpInt(6, 7, t);
+  const dualIconSize = lerpInt(20, 22, t);
+  const dualDescMb = lerpInt(7, 10, t);
+  const dualDescSize = t < 0.35 ? 11 : 11.5;
+  const dualDescLine = t < 0.35 ? 14.5 : 15.5;
+  const bottomBreathing = lerpInt(24, 42, t);
 
-  const settingsOffset = Math.max(8, Math.round(12 - (1 - bannerScale) * 10));
-  const greetingOffset = Math.max(24, Math.round(38 - bannerDrop * 0.08));
-  // Ensure greeting always clears top fade cleanly without crowding into top-right settings button
-  const clearsSettingsVertically = greetingOffset >= settingsOffset + 38;
+  const estimatedCardsBlockH =
+    recentPadV * 2 + 56 + practicesGapTop + (24 + practicesLabelMb) + dualCardMinH;
+  const effectiveCardsBlockH = measuredCardsH ?? estimatedCardsBlockH;
+  const netBelowBannerH = Math.max(180, effectiveCardsBlockH - heroOverlap);
+
+  const settingsOffset = lerpInt(8, 12, t);
+  const greetingOffset = lerpInt(38, 60, t);
+  const clearsSettingsVertically = greetingOffset >= settingsOffset + 40;
   const greetingPadH = !clearsSettingsVertically && windowWidth < 375 ? 52 : 24;
-  const greetingTitleSize = Math.max(27, Math.round(35 - (1 - bannerScale) * 16));
+  const greetingTitleSize = lerpInt(29, 36, t);
   const greetingTitleLine = Math.round(greetingTitleSize * 1.28);
+  const greetingSubSize = t < 0.3 ? 12.5 : t < 0.65 ? 13.5 : 14;
+  const greetingSubLine = t < 0.3 ? 17.5 : t < 0.65 ? 19 : 20;
 
-  // Keep greeting clear of card overlap even on compact viewports
-  const safeMinBannerHeight = Math.max(
-    bannerHeight,
-    insetTop + greetingOffset + greetingHeight + heroOverlap + 18
+  const minBannerHeight = Math.max(
+    212,
+    insetTop + greetingOffset + greetingHeight + heroOverlap + 16
   );
+  const maxBannerHeight = isTabletWidth
+    ? Math.min(480, Math.round(usableH * 0.50))
+    : Math.min(510, Math.round(usableH * 0.58));
+
+  const targetBannerH = usableH - netBelowBannerH - bottomBreathing;
+  const bannerHeight = clamp(Math.round(targetBannerH), minBannerHeight, Math.max(minBannerHeight, maxBannerHeight));
+  const fitsInViewport = bannerHeight + netBelowBannerH + bottomBreathing <= usableH + 2;
 
   return {
-    isAdjusted: true,
-    bannerHeight: safeMinBannerHeight,
-    bottomFadeHeight: Math.max(82, Math.round(safeMinBannerHeight * 0.25)),
+    shouldLockBounce: fitsInViewport,
+    bannerHeight,
+    topFadeHeight: Math.max(120, Math.round(insetTop + greetingOffset + greetingHeight + 12)),
+    bottomFadeHeight: clamp(Math.round(bannerHeight * 0.25), 82, 126),
     settingsTop: insetTop + settingsOffset,
     greetingTop: insetTop + greetingOffset,
     greetingPadH,
     greetingTitleSize,
     greetingTitleLine,
-    greetingSubSize: bannerScale < 0.85 ? 12.5 : bannerScale < 0.94 ? 13 : 14,
-    greetingSubLine: bannerScale < 0.85 ? 17 : bannerScale < 0.94 ? 18.5 : 20,
+    greetingSubSize,
+    greetingSubLine,
     heroOverlap,
-    practicesGapTop: Math.round(24 - 12 * p1),
-    practicesLabelMb: Math.round(12 - 6 * p1),
-    dualCardMinH: Math.round(168 - 28 * p1),
-    dualCardPadV: Math.round(16 - 5 * p1),
-    dualCardPadH: p1 > 0.45 ? 11 : 14,
-    dualBadgeSize: Math.round(44 - 8 * p1),
-    dualBadgeMb: Math.round(8 - 3 * p1),
-    dualIconSize: Math.round(24 - 5 * p1),
-    dualDescMb: Math.round(10 - 5 * p1),
-    dualDescSize: p1 > 0.45 ? 11 : 11.5,
-    dualDescLine: p1 > 0.45 ? 14 : 15,
-    scrollPadBottom: 12,
-    maxReduction,
+    recentPadV,
+    practicesGapTop,
+    practicesLabelMb,
+    dualCardMinH,
+    dualCardPadV,
+    dualCardPadH,
+    dualBadgeSize,
+    dualBadgeMb,
+    dualIconSize,
+    dualDescMb,
+    dualDescSize,
+    dualDescLine,
+    scrollPadBottom: bottomBreathing,
   };
 }
 
@@ -143,76 +172,62 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const haptics = useHaptics();
-  const { recent, isNewUser, refresh } = useRecentSession();
-  const greeting = useMemo(() => getGreeting(), []);
+  const { recent, savedTiming, isNewUser, refresh } = useRecentSession();
+  const [greeting, setGreeting] = useState(() => getGreeting());
+  const syncGreeting = useCallback(() => {
+    const next = getGreeting();
+    setGreeting((prev) => (prev.title === next.title ? prev : next));
+  }, []);
 
-  // Pre-seed compact estimate only on unambiguously small portrait screens to avoid initial mount jump
-  const estimatedTabBarH = 58 + Math.max(insets.bottom, Platform.OS === 'ios' ? 16 : 8);
-  const estimatedViewportH = windowHeight - estimatedTabBarH;
-  const initialReduction =
-    windowHeight >= windowWidth && estimatedViewportH >= MIN_ONE_FRAME_VIEWPORT_H && estimatedViewportH < 700
-      ? Math.min(280, Math.max(0, Math.round(755 - estimatedViewportH)))
-      : 0;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        syncGreeting();
+      }
+    });
+    const timer = setInterval(syncGreeting, 60_000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [syncGreeting]);
 
-  // Keep baseline layout completely untouched when it already fits; only adjust if portrait viewport overflows
-  const [reduction, setReduction] = useState(initialReduction);
+  const tabBarPadBottom =
+    Platform.OS === 'ios'
+      ? Math.max(insets.bottom, 16)
+      : insets.bottom > 0
+        ? insets.bottom + 6
+        : 10;
+  const estimatedUsableH = Math.max(320, windowHeight - (54 + tabBarPadBottom));
+
+  const [measuredViewportH, setMeasuredViewportH] = useState<number | null>(null);
+  const [measuredCardsH, setMeasuredCardsH] = useState<number | null>(null);
   const [greetingHeight, setGreetingHeight] = useState(70);
-  const viewportHeightRef = useRef<number | null>(null);
-  const cardsEndYRef = useRef<number | null>(null);
+
+  const usableH = measuredViewportH ?? estimatedUsableH;
 
   const m = useMemo(
-    () => computeHomeMetrics(reduction, windowWidth, insets.top, insets.bottom, greetingHeight),
-    [reduction, windowWidth, insets.top, insets.bottom, greetingHeight]
-  );
-
-  const reconcileLayout = useCallback(() => {
-    const vpH = viewportHeightRef.current;
-    const cardsEndY = cardsEndYRef.current;
-    if (vpH === null || cardsEndY === null) return;
-
-    // Landscape or very short split-screen windows stay cleanly scrollable instead of over-compressing
-    if (vpH < MIN_ONE_FRAME_VIEWPORT_H) {
-      setReduction(0);
-      return;
-    }
-
-    setReduction((prev) => {
-      if (prev === 0) {
-        // Trigger adjustment only if cards actually exceed usable viewport height
-        if (cardsEndY + 4 <= vpH + 2) return 0;
-        return Math.min(320, Math.round(cardsEndY + 10 - vpH));
-      }
-      const residual = cardsEndY + 10 - vpH;
-      if (Math.abs(residual) <= 2) return prev;
-      const currentMax = computeHomeMetrics(
-        prev,
+    () =>
+      computeHomeMetrics(
+        usableH,
         windowWidth,
+        windowHeight,
         insets.top,
-        insets.bottom,
-        greetingHeight
-      ).maxReduction;
-      const cap = Math.max(prev, currentMax);
-      const next = Math.max(0, Math.min(cap, Math.round(prev + residual)));
-      return Math.abs(next - prev) <= 1 ? prev : next;
-    });
-  }, [windowWidth, insets.top, insets.bottom, greetingHeight]);
-
-  const mountedDimensionsRef = useRef(false);
-  useEffect(() => {
-    if (!mountedDimensionsRef.current) {
-      mountedDimensionsRef.current = true;
-      return;
-    }
-    setReduction(initialReduction);
-  }, [initialReduction]);
-
-  const handleViewportLayout = useCallback(
-    (e: LayoutChangeEvent) => {
-      viewportHeightRef.current = Math.floor(e.nativeEvent.layout.height);
-      reconcileLayout();
-    },
-    [reconcileLayout]
+        greetingHeight,
+        measuredCardsH
+      ),
+    [usableH, windowWidth, windowHeight, insets.top, greetingHeight, measuredCardsH]
   );
+
+  const handleViewportLayout = useCallback((e: LayoutChangeEvent) => {
+    const h = Math.floor(e.nativeEvent.layout.height);
+    if (h > 0) {
+      setMeasuredViewportH((prev) => {
+        const baseline = prev ?? estimatedUsableH;
+        return Math.abs(baseline - h) <= 4 ? prev : h;
+      });
+    }
+  }, [estimatedUsableH]);
 
   const handleGreetingLayout = useCallback((e: LayoutChangeEvent) => {
     const h = Math.ceil(e.nativeEvent.layout.height);
@@ -221,23 +236,23 @@ export default function HomeScreen() {
     }
   }, []);
 
-  const handlePracticesLayout = useCallback(
-    (e: LayoutChangeEvent) => {
-      cardsEndYRef.current = Math.ceil(e.nativeEvent.layout.y + e.nativeEvent.layout.height);
-      reconcileLayout();
-    },
-    [reconcileLayout]
-  );
+  const handleCardsSectionLayout = useCallback((e: LayoutChangeEvent) => {
+    const h = Math.ceil(e.nativeEvent.layout.height);
+    if (h > 0) {
+      setMeasuredCardsH((prev) => (prev !== null && Math.abs(prev - h) <= 3 ? prev : h));
+    }
+  }, []);
 
   // Dynamic practice counts matching catalog tabs (excluding legacy compatibility aliases)
   const breatheCount = TECHNIQUES.filter((t) => t.id !== 'coherent').length;
   const meditateCount = MEDITATIONS.filter((m) => m.id !== 'focused-attention').length;
 
-  // Keep recent session always in sync when returning to Home
+  // Keep recent session & time-of-day greeting always in sync when returning to Home
   useFocusEffect(
     useCallback(() => {
       void refresh();
-    }, [refresh])
+      syncGreeting();
+    }, [refresh, syncGreeting])
   );
 
   const handleStartSession = (url: string) => {
@@ -252,8 +267,8 @@ export default function HomeScreen() {
       style={{ flex: 1, backgroundColor: '#F7F5EE' }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        bounces={!m.isAdjusted}
-        overScrollMode={m.isAdjusted ? 'never' : 'auto'}
+        bounces={!m.shouldLockBounce}
+        overScrollMode={m.shouldLockBounce ? 'never' : 'auto'}
         contentContainerStyle={{
           paddingBottom: m.scrollPadBottom,
         }}>
@@ -284,8 +299,8 @@ export default function HomeScreen() {
 
           {/* Soft Top Morning Mist Scrim (Protects greeting legibility while keeping sky clouds airy) */}
           <LinearGradient
-            colors={['rgba(247, 245, 238, 0.40)', 'rgba(247, 245, 238, 0.12)', 'transparent']}
-            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 115 }}
+            colors={['rgba(247, 245, 238, 0.36)', 'rgba(247, 245, 238, 0.14)', 'transparent']}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: m.topFadeHeight }}
             pointerEvents="none"
           />
 
@@ -369,17 +384,21 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* ── 2. Hero: Recent / Daily Starter Practice Card ───────── */}
-        <View className="px-5" style={{ marginTop: -m.heroOverlap, zIndex: 10 }}>
+        {/* ── 2–3. Recent Practice & Dual Exploration Cards ─────────── */}
+        <View
+          onLayout={handleCardsSectionLayout}
+          className="px-5 w-full self-center"
+          style={{ marginTop: -m.heroOverlap, zIndex: 10, maxWidth: 560 }}>
           <RecentPracticeCard
             recent={recent}
+            savedTiming={savedTiming}
             isNewUser={isNewUser}
             onPressSession={handleStartSession}
+            cardPadV={m.recentPadV}
           />
-        </View>
 
-        {/* ── 3. Dual Practice Exploration Cards (Side-by-Side) ───── */}
-        <View onLayout={handlePracticesLayout} className="px-5" style={{ marginTop: m.practicesGapTop }}>
+          {/* ── 3. Dual Practice Exploration Cards (Side-by-Side) ───── */}
+          <View style={{ marginTop: m.practicesGapTop }}>
           <Text
             className="text-zen-charcoal text-xl font-semibold px-0.5"
             style={{
@@ -418,28 +437,30 @@ export default function HomeScreen() {
                   shadowRadius: 8,
                   elevation: 1,
                 }}>
-                <Badge color="sage" size={m.dualBadgeSize} style={{ marginBottom: m.dualBadgeMb }}>
-                  <BreathTabIcon size={m.dualIconSize} color="#4E7158" />
-                </Badge>
-                <Text
-                  className="text-zen-charcoal text-base font-semibold"
-                  maxFontSizeMultiplier={1.2}
-                  numberOfLines={1}
-                  style={{ fontFamily: 'serif', fontSize: 17, fontWeight: '600', color: '#222522' }}>
-                  Breathe
-                </Text>
-                <Text
-                  className="text-zen-muted text-xs text-center mt-0.5 leading-4"
-                  maxFontSizeMultiplier={1.2}
-                  style={{
-                    color: '#6B7068',
-                    fontSize: m.dualDescSize,
-                    lineHeight: m.dualDescLine,
-                    marginBottom: m.dualDescMb,
-                  }}
-                  numberOfLines={m.isAdjusted ? 2 : undefined}>
-                  Rhythms to calm your nervous system
-                </Text>
+                <View className="items-center w-full">
+                  <Badge color="sage" size={m.dualBadgeSize} style={{ marginBottom: m.dualBadgeMb }}>
+                    <BreathTabIcon size={m.dualIconSize} color="#4E7158" />
+                  </Badge>
+                  <Text
+                    className="text-zen-charcoal text-base font-semibold"
+                    maxFontSizeMultiplier={1.2}
+                    numberOfLines={1}
+                    style={{ fontFamily: 'serif', fontSize: 17, fontWeight: '600', color: '#222522' }}>
+                    Breathe
+                  </Text>
+                  <Text
+                    className="text-zen-muted text-xs text-center mt-0.5 leading-4"
+                    maxFontSizeMultiplier={1.2}
+                    style={{
+                      color: '#6B7068',
+                      fontSize: m.dualDescSize,
+                      lineHeight: m.dualDescLine,
+                      marginBottom: m.dualDescMb,
+                    }}
+                    numberOfLines={2}>
+                    Rhythms to calm your nervous system
+                  </Text>
+                </View>
 
                 {/* Footer Count & Chevron */}
                 <View
@@ -482,28 +503,30 @@ export default function HomeScreen() {
                   shadowRadius: 8,
                   elevation: 1,
                 }}>
-                <Badge color="peach" size={m.dualBadgeSize} style={{ marginBottom: m.dualBadgeMb }}>
-                  <MeditateTabIcon size={m.dualIconSize} color="#B36D48" />
-                </Badge>
-                <Text
-                  className="text-zen-charcoal text-base font-semibold"
-                  maxFontSizeMultiplier={1.2}
-                  numberOfLines={1}
-                  style={{ fontFamily: 'serif', fontSize: 17, fontWeight: '600', color: '#222522' }}>
-                  Meditate
-                </Text>
-                <Text
-                  className="text-zen-muted text-xs text-center mt-0.5 leading-4"
-                  maxFontSizeMultiplier={1.2}
-                  style={{
-                    color: '#6B7068',
-                    fontSize: m.dualDescSize,
-                    lineHeight: m.dualDescLine,
-                    marginBottom: m.dualDescMb,
-                  }}
-                  numberOfLines={m.isAdjusted ? 2 : undefined}>
-                  Practices for inner peace & presence
-                </Text>
+                <View className="items-center w-full">
+                  <Badge color="peach" size={m.dualBadgeSize} style={{ marginBottom: m.dualBadgeMb }}>
+                    <MeditateTabIcon size={m.dualIconSize} color="#B36D48" />
+                  </Badge>
+                  <Text
+                    className="text-zen-charcoal text-base font-semibold"
+                    maxFontSizeMultiplier={1.2}
+                    numberOfLines={1}
+                    style={{ fontFamily: 'serif', fontSize: 17, fontWeight: '600', color: '#222522' }}>
+                    Meditate
+                  </Text>
+                  <Text
+                    className="text-zen-muted text-xs text-center mt-0.5 leading-4"
+                    maxFontSizeMultiplier={1.2}
+                    style={{
+                      color: '#6B7068',
+                      fontSize: m.dualDescSize,
+                      lineHeight: m.dualDescLine,
+                      marginBottom: m.dualDescMb,
+                    }}
+                    numberOfLines={2}>
+                    Practices for inner peace & presence
+                  </Text>
+                </View>
 
                 {/* Footer Count & Chevron */}
                 <View
@@ -520,6 +543,7 @@ export default function HomeScreen() {
                 </View>
               </Card>
             </Pressable>
+          </View>
           </View>
         </View>
       </ScrollView>

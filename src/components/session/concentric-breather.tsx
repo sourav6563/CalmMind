@@ -30,10 +30,12 @@ export function ConcentricBreather({
   cue,
   isPaused = false,
 }: ConcentricBreatherProps) {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
-  // Balanced, readable diameter across compact 320dp phones, foldables, and large displays
-  const baseSize = Math.min(Math.max(windowWidth * 0.52, 178), 200);
+  // Balanced, readable diameter across compact phones, landscape/split-screen, foldables, and tablets
+  const maxOrb = windowWidth >= 600 && windowHeight >= 800 ? 224 : 200;
+  const minOrb = windowHeight < 520 ? 138 : 178;
+  const baseSize = Math.min(Math.max(Math.min(windowWidth * 0.52, windowHeight * 0.34), minOrb), maxOrb);
   const animatedScale = useSharedValue(1);
   const holdPulse = useSharedValue(1);
   const textOpacity = useSharedValue(1);

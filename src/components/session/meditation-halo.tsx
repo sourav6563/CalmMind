@@ -31,10 +31,12 @@ export function MeditationHalo({
   secondsLeft,
   isMinimal = false,
 }: MeditationHaloProps) {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
-  // Compact, lighter stillness scale harmonizing with the breathing orb across phones & foldables
-  const baseSize = Math.min(Math.max(windowWidth * 0.52, 178), 196);
+  // Compact, lighter stillness scale harmonizing with the breathing orb across phones, split-screen & tablets
+  const maxHalo = windowWidth >= 600 && windowHeight >= 800 ? 220 : 196;
+  const minHalo = windowHeight < 520 ? 138 : 178;
+  const baseSize = Math.min(Math.max(Math.min(windowWidth * 0.52, windowHeight * 0.34), minHalo), maxHalo);
   const isNarrow = windowWidth < 375;
   const pulse = useSharedValue(1);
   const promptOpacity = useSharedValue(1);

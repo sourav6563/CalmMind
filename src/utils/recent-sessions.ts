@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { getSavedPracticeTiming, type SavedPracticeTiming } from './practice-preferences';
 
 const RECENT_SESSIONS_KEY = '@calmmind/recent_sessions_v1';
 const MAX_RECENT_ITEMS = 5;
@@ -50,41 +52,36 @@ export async function saveRecentSession(id: string, mode: 'breathe' | 'meditate'
 export function useRecentSession() {
   const [recentList, setRecentList] = useState<RecentSessionItem[]>([]);
   const [recent, setRecent] = useState<RecentSessionItem>(DEFAULT_RECENT_SESSION);
+  const [savedTiming, setSavedTiming] = useState<SavedPracticeTiming | null>(null);
   const [isNewUser, setIsNewUser] = useState(true);
   const [loading, setLoading] = useState(true);
+  const requestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
 
-  const refresh = useCallback(async () => {
+  const loadLatest = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     const list = await getRecentSessions();
+    const hasHistory = list.length > 0;
+    const latest = hasHistory ? list[0] : DEFAULT_RECENT_SESSION;
+    const timing = hasHistory ? await getSavedPracticeTiming(latest.id, latest.mode) : null;
+
+    if (!isMountedRef.current || reqId !== requestIdRef.current) return;
+
     setRecentList(list);
-    if (list.length > 0) {
-      setRecent(list[0]);
-      setIsNewUser(false);
-    } else {
-      setRecent(DEFAULT_RECENT_SESSION);
-      setIsNewUser(true);
-    }
+    setRecent(latest);
+    setSavedTiming(timing);
+    setIsNewUser(!hasHistory);
     setLoading(false);
   }, []);
 
   useEffect(() => {
-    let active = true;
-    void getRecentSessions().then((list) => {
-      if (!active) return;
-      setRecentList(list);
-      if (list.length > 0) {
-        setRecent(list[0]);
-        setIsNewUser(false);
-      } else {
-        setRecent(DEFAULT_RECENT_SESSION);
-        setIsNewUser(true);
-      }
-      setLoading(false);
-    });
+    isMountedRef.current = true;
+    void loadLatest();
 
     return () => {
-      active = false;
+      isMountedRef.current = false;
     };
-  }, []);
+  }, [loadLatest]);
 
-  return { recent, recentList, isNewUser, loading, refresh };
+  return { recent, recentList, savedTiming, isNewUser, loading, refresh: loadLatest };
 }

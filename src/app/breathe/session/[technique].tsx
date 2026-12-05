@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Volume2, VolumeX } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, BackHandler, Platform, Pressable, Text, View } from "react-native";
+import { AppState, BackHandler, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -40,6 +40,9 @@ import {
 const BREATH_IMAGE = require("@/assets/images/draft-breathe-slate-mist.webp");
 
 function formatPracticeTime(seconds: number): string {
+  if (seconds < 60) {
+    return `${Math.max(1, Math.round(seconds))} sec`;
+  }
   const mins = Math.max(1, Math.round(seconds / 60));
   return `${mins} min`;
 }
@@ -428,7 +431,21 @@ export default function ActiveBreatheSessionScreen() {
     setIsPaused(false);
   }, [haptics]);
 
+  const isOpenFlowComplete =
+    targetCycles === 0 && !isPrepping && elapsedSeconds >= 5;
+
+  const handleFinishOpenFlow = useCallback(() => {
+    haptics.done();
+    stopZenBreathscapeImmediately(breathOwnerRef.current);
+    setShowExitConfirm(false);
+    setIsCompleted(true);
+  }, [haptics]);
+
   const handleConfirmExit = () => {
+    if (isOpenFlowComplete) {
+      handleFinishOpenFlow();
+      return;
+    }
     haptics.tick();
     stopZenBreathscapeImmediately(breathOwnerRef.current);
     releaseZenBreathscape(breathOwnerRef.current);
@@ -529,8 +546,8 @@ export default function ActiveBreatheSessionScreen() {
 
       {/* ── Top Bar ───────────────────────────────────────────── */}
       <View
-        className="px-6 flex-row items-center justify-between z-10"
-        style={{ paddingTop: insets.top + 12 }}
+        className="px-6 flex-row items-center justify-between z-10 w-full self-center"
+        style={{ paddingTop: insets.top + 12, maxWidth: 600 }}
       >
         {/* Quick In-Session Sound Mute Toggle */}
         <Pressable
@@ -697,7 +714,7 @@ export default function ActiveBreatheSessionScreen() {
       {/* ── Bottom Timeline Scrubber & Controls ───────────────── */}
       <View
         className="w-full pb-8 z-10"
-        style={{ paddingBottom: Math.max(insets.bottom, 24) }}
+        style={{ paddingBottom: Math.max(insets.bottom + 14, 28) }}
       >
         <SessionScrubber
           elapsedSeconds={elapsedSeconds}
@@ -706,6 +723,8 @@ export default function ActiveBreatheSessionScreen() {
           }
           isPaused={isPaused}
           onTogglePause={handleTogglePause}
+          onFinish={isOpenFlowComplete ? handleFinishOpenFlow : undefined}
+          finishLabel="Finish Practice"
           disabled={isPrepping}
         />
       </View>
@@ -713,9 +732,20 @@ export default function ActiveBreatheSessionScreen() {
       {/* ── Early Exit Confirmation Dialog ───────────────────── */}
       {showExitConfirm && (
         <View
-          className="absolute inset-0 bg-black/45 items-center justify-center px-6 z-30"
+          className="absolute inset-0 bg-black/45 z-30"
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
         >
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              flexGrow: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 24,
+              paddingTop: Math.max(insets.top + 16, 24),
+              paddingBottom: Math.max(insets.bottom + 16, 24),
+            }}
+          >
           <View
             className="w-full bg-zen-cream rounded-3xl p-5 items-center border border-zen-border shadow-2xl"
             style={{ maxWidth: 340 }}
@@ -761,7 +791,7 @@ export default function ActiveBreatheSessionScreen() {
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="End session"
+                accessibilityLabel={isOpenFlowComplete ? "Finish practice" : "End session"}
                 onPress={handleConfirmExit}
                 className="min-h-[48px] py-2.5 px-4 rounded-full bg-white/90 border border-zen-border/90 items-center justify-center active:bg-white active:scale-[0.98]"
                 style={{ width: "100%", maxWidth: 240 }}
@@ -771,20 +801,32 @@ export default function ActiveBreatheSessionScreen() {
                   numberOfLines={1}
                   className="text-zen-charcoal text-sm font-semibold tracking-wide"
                 >
-                  End Practice
+                  {isOpenFlowComplete ? "Finish Practice" : "End Practice"}
                 </Text>
               </Pressable>
             </View>
           </View>
+          </ScrollView>
         </View>
       )}
 
       {/* ── Completion Modal Overlay ──────────────────────────── */}
       {isCompleted && (
         <View
-          className="absolute inset-0 bg-black/45 items-center justify-center px-6 z-30"
+          className="absolute inset-0 bg-black/45 z-30"
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
         >
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              flexGrow: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 24,
+              paddingTop: Math.max(insets.top + 16, 24),
+              paddingBottom: Math.max(insets.bottom + 16, 24),
+            }}
+          >
           <View
             className="w-full bg-zen-cream rounded-3xl p-5 items-center border border-zen-border shadow-2xl"
             style={{ maxWidth: 340 }}
@@ -859,6 +901,7 @@ export default function ActiveBreatheSessionScreen() {
               </Pressable>
             </View>
           </View>
+          </ScrollView>
         </View>
       )}
     </View>

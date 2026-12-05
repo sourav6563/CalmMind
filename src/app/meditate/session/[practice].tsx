@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Volume2, VolumeX } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, BackHandler, Platform, Pressable, Text, View } from "react-native";
+import { AppState, BackHandler, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -749,8 +749,8 @@ export default function ActiveMeditationSessionScreen() {
 
       {/* ── Top Bar ───────────────────────────────────────────── */}
       <View
-        className="px-6 flex-row items-center justify-between z-10"
-        style={{ paddingTop: insets.top + 12 }}
+        className="px-6 flex-row items-center justify-between z-10 w-full self-center"
+        style={{ paddingTop: insets.top + 12, maxWidth: 600 }}
       >
         <Pressable
           accessibilityRole="button"
@@ -909,7 +909,7 @@ export default function ActiveMeditationSessionScreen() {
       {/* ── Bottom Scrubber Controls ─────────────────────────── */}
       <View
         className="w-full pb-8 z-10"
-        style={{ paddingBottom: Math.max(insets.bottom, 24) }}
+        style={{ paddingBottom: Math.max(insets.bottom + 14, 28) }}
       >
         <SessionScrubber
           elapsedSeconds={elapsedSeconds}
@@ -923,9 +923,20 @@ export default function ActiveMeditationSessionScreen() {
       {/* ── Early Exit Confirmation Dialog ───────────────────── */}
       {showExitConfirm && (
         <View
-          className="absolute inset-0 bg-black/45 items-center justify-center px-6 z-30"
+          className="absolute inset-0 bg-black/45 z-30"
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
         >
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              flexGrow: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 24,
+              paddingTop: Math.max(insets.top + 16, 24),
+              paddingBottom: Math.max(insets.bottom + 16, 24),
+            }}
+          >
           <View
             className="w-full bg-zen-cream rounded-3xl p-5 items-center border border-zen-border shadow-2xl"
             style={{ maxWidth: 340 }}
@@ -986,15 +997,27 @@ export default function ActiveMeditationSessionScreen() {
               </Pressable>
             </View>
           </View>
+          </ScrollView>
         </View>
       )}
 
       {/* ── Completion Modal Overlay ──────────────────────────── */}
       {isCompleted && (
         <View
-          className="absolute inset-0 bg-black/45 items-center justify-center px-6 z-30"
+          className="absolute inset-0 bg-black/45 z-30"
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
         >
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              flexGrow: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 24,
+              paddingTop: Math.max(insets.top + 16, 24),
+              paddingBottom: Math.max(insets.bottom + 16, 24),
+            }}
+          >
           <View
             className="w-full bg-zen-cream rounded-3xl p-5 items-center border border-zen-border shadow-2xl"
             style={{ maxWidth: 340 }}
@@ -1084,6 +1107,7 @@ export default function ActiveMeditationSessionScreen() {
               </Pressable>
             </View>
           </View>
+          </ScrollView>
         </View>
       )}
     </View>

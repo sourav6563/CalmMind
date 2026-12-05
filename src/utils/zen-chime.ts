@@ -87,6 +87,7 @@ async function ensureLockScreenArtworkUrl(): Promise<string | null> {
  * `setActiveForLockScreen` always receives `artworkUrl` synchronously on first session start.
  */
 export function prewarmZenAudioAssets() {
+  void configureAudioMode();
   void ensureLockScreenArtworkUrl();
 }
 
@@ -133,15 +134,15 @@ export const SOUNDSCAPES: { id: SoundscapeId; label: string; description: string
   { id: 'silent', label: 'Silence', description: 'Pure quiet' },
 ];
 
-// Calibrated equal-dB comfort levels (~6.9 dB silky respiratory wave on -23.5 dBFS bed)
-// Matches Meditation ambient comfort at full phone volume (~ -37.5 dBFS peak, ~ -44.4 dBFS floor).
+// Calibrated equal-dB comfort levels (~6.0 dB silky respiratory wave on -23.5 dBFS bed)
+// Aligns closely with Meditation's 0.14 ambient bed so full phone/headphone volume stays soft and warm.
 export const ZEN_AUDIO_LEVELS = {
-  SOOTHING_BASELINE: 0.14,
-  INHALE_MID: 0.15,       // Initial inhale tier before double-inhale top-off ("Inhale +")
-  INHALE_PEAK: 0.20,      // Warm, comfortable peak (~ -37.5 dBFS) — zero need to lower phone volume
-  EXHALE_TROUGH: 0.09,    // Calm resting floor (~ -44.4 dBFS) — matches Meditation whisper bed
-  HOLD_FULL: 0.20,        // Rock-solid steady sustain at full breath
-  HOLD_EMPTY: 0.09,       // Rock-solid quiet stillness at empty lungs
+  SOOTHING_BASELINE: 0.12,
+  INHALE_MID: 0.12,       // Initial inhale tier before double-inhale top-off ("Inhale +")
+  INHALE_PEAK: 0.16,      // Warm, non-fatiguing peak (~ -39.4 dBFS) even at high phone volume
+  EXHALE_TROUGH: 0.08,    // Calm resting floor (~ -45.4 dBFS) — whisper-soft release
+  HOLD_FULL: 0.16,        // Rock-solid steady sustain at full breath
+  HOLD_EMPTY: 0.08,       // Rock-solid quiet stillness at empty lungs
 } as const;
 
 let soundPlayer: AudioPlayer | null = null;
@@ -387,6 +388,10 @@ function rampVolume(
     }
   }, intervalTime);
   fadeInterval = intervalHandle;
+}
+
+export function isAudioModeConfigured(): boolean {
+  return isAudioConfigured;
 }
 
 export async function configureAudioMode(): Promise<void> {
@@ -766,7 +771,7 @@ export function pauseZenBreathscape() {
         soundPlayer.pause();
         return;
       }
-      rampVolume(soundPlayer, currentAudioVolume, 0, 140, 'slow-out', () => {
+      rampVolume(soundPlayer, currentAudioVolume, 0, 240, 'slow-out', () => {
         if (!isBreathPaused && isSessionActive) return;
         try {
           soundPlayer?.pause();
@@ -887,7 +892,7 @@ export function setZenBreathscapeMuted(isMuted: boolean) {
           soundPlayer,
           startVol,
           currentTargetVolume,
-          650,
+          1100,
           unmuteMode,
           undefined,
           startVol < 0.002
@@ -1076,11 +1081,11 @@ export function playSingingBowl(volume = 0.50) {
 }
 
 export function playOpeningBell() {
-  playSingingBowl(0.30);
+  playSingingBowl(0.26);
 }
 
 export function playClosingGong() {
-  playSingingBowl(0.34);
+  playSingingBowl(0.30);
 }
 
 export function stopSingingBowl() {
@@ -1102,8 +1107,8 @@ export const releaseZenChimes = releaseZenBreathscape;
 
 // ── Meditation Ambient Soundscape Manager (Isolated State & Loop Watchdog) ──
 export const MEDITATION_AUDIO_LEVELS = {
-  BASELINE: 0.14, // Quiet ambient cushion in stillness gaps (~ -39.7 dBFS, ~14.3 dB below voice)
-  DUCKED: 0.09,   // Whisper-soft vocal bed (~ -43.5 dBFS, ~18.2 dB below 0.50 voice)
+  BASELINE: 0.13, // Quiet ambient cushion in stillness gaps (~ -40.3 dBFS, soft at full volume)
+  DUCKED: 0.08,   // Whisper-soft vocal bed (~ -44.5 dBFS, ~14.4 dB below 0.42 voice)
 } as const;
 
 let meditationPlayer: AudioPlayer | null = null;
@@ -1754,7 +1759,7 @@ export function pauseZenMeditationSoundscape() {
       meditationPlayer.pause();
       return;
     }
-    rampMeditationVolume(meditationCurrentVolume, 0, 150, () => {
+    rampMeditationVolume(meditationCurrentVolume, 0, 240, () => {
       if (!isMeditationPaused && isMeditationSessionActive) return;
       try {
         meditationPlayer?.pause();
@@ -1814,7 +1819,7 @@ export function resumeZenMeditationSoundscape(targetVolume?: number) {
  * Smoothly fades ambient sound to zero before releasing lockscreen controls on mid-session mute,
  * avoiding an abrupt speaker pop or cut.
  */
-export function muteZenMeditationSoundscape(durationMs = 150) {
+export function muteZenMeditationSoundscape(durationMs = 240) {
   if (!meditationPlayer || !isMeditationSessionActive) return;
   if (!meditationPlayer.playing || meditationCurrentVolume < 0.005) {
     stopZenMeditationSoundscapeImmediately();

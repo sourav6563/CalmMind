@@ -1,16 +1,13 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { Bell, Headphones, Music } from "lucide-react-native";
 import { useMemo } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BotanicalGlyph } from "@/components/icons/botanical-glyphs";
-import { BackArrowIcon } from "@/components/icons/ui-icons";
-import { Badge, getBadgeFg } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { HowToPracticeCard } from "@/components/ui/how-to-practice-card";
+import { PracticeBeginBar } from "@/components/ui/practice-begin-bar";
+import { PracticeDetailHeader } from "@/components/ui/practice-detail-header";
 import { getMeditation, MEDITATIONS } from "@/constants/techniques";
 import { useHaptics } from "@/hooks/use-haptics";
 import { canNavigate } from "@/utils/navigation-guard";
@@ -21,10 +18,16 @@ export type { AudioStyle };
 export default function MeditateDetailScreen() {
   const { practice: id } = useLocalSearchParams<{ practice: string }>();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const haptics = useHaptics();
+  const isCompactHeight = windowHeight < 700;
+  const extraTopPad = isCompactHeight
+    ? 6
+    : windowHeight > 840
+      ? Math.min(20, 10 + Math.round((windowHeight - 840) * 0.05))
+      : 10;
 
   const meditation = getMeditation(id) ?? getMeditation("body-scan") ?? MEDITATIONS[0]; // Default to Body Scan
-  const iconColor = getBadgeFg(meditation.badgeColor);
   const isSilentMeditation = meditation.id === "silent";
 
   const durationOptions = useMemo(
@@ -70,62 +73,29 @@ export default function MeditateDetailScreen() {
       className="flex-1 bg-zen-cream"
       style={{ flex: 1, backgroundColor: "#F7F5EE" }}
     >
-      {/* ── Top Bar ────────────────────────────────────────── */}
-      <View
-        className="px-5 pt-3 pb-1 flex-row items-center justify-between"
-        style={{ paddingTop: insets.top + 6 }}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={8}
-          onPress={() => {
-            haptics.tick();
-            router.back();
-          }}
-          className="w-11 h-11 rounded-full items-center justify-center -ml-2 active:opacity-60"
-        >
-          <BackArrowIcon size={18} color="#222522" />
-        </Pressable>
-
-        <View className="w-10" />
-      </View>
-
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingHorizontal: 20,
-          paddingTop: 4,
-          paddingBottom: insets.bottom + 104,
+          paddingTop: insets.top + extraTopPad,
+          paddingBottom: Math.max(insets.bottom + 140, 152),
         }}
       >
         <View className="w-full max-w-lg self-center">
-        {/* ── 1. Hero Emblem ─────────────────────────────────── */}
-        <View className="items-center mt-1 mb-2">
-          <Badge color={meditation.badgeColor} size={50}>
-            <BotanicalGlyph
-              icon={meditation.icon}
-              color={iconColor}
-              size={25}
-            />
-          </Badge>
-        </View>
-
-        {/* ── Title & Tagline ────────────────────────────────── */}
-        <View className="items-center mb-3">
-          <Text
-            className="text-zen-charcoal text-[22px] leading-[29px] font-semibold text-center tracking-tight"
-            style={{ fontFamily: "serif" }}
-          >
-            {meditation.name}
-          </Text>
-          <Text className="text-zen-muted text-[12.5px] text-center mt-1 px-4 leading-[18px]">
-            {meditation.tagline}
-          </Text>
-        </View>
+        <PracticeDetailHeader
+          icon={meditation.icon}
+          badgeColor={meditation.badgeColor}
+          name={meditation.name}
+          tagline={meditation.tagline}
+          compact={isCompactHeight}
+          onBack={() => {
+            haptics.tick();
+            router.back();
+          }}
+        />
 
         {/* ── 2. Unified Practice Card (Time, Audio, Purpose) ── */}
-        <Card className="p-3.5 bg-white/95 border-zen-border mb-3 shadow-xs">
+        <Card className="p-3.5 bg-white/95 border-zen-border shadow-xs mb-2">
           {/* Time Section */}
           <View className="mb-2 px-0.5">
             <Text className="text-zen-charcoal text-[11px] font-semibold uppercase tracking-wider">
@@ -386,42 +356,10 @@ export default function MeditateDetailScreen() {
       </ScrollView>
 
       {/* ── Bottom Fixed Action Button ──────────────────────── */}
-      <View
-        pointerEvents="box-none"
-        className="absolute inset-x-0 bottom-0"
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          zIndex: 50,
-          paddingBottom: Math.max(insets.bottom, 22),
-        }}
-      >
-        {/* Ambient Mist Scrim (Bokashi - soft gradient fade) */}
-        <LinearGradient
-          colors={["transparent", "rgba(247, 245, 238, 0.92)", "#F7F5EE"]}
-          style={{
-            position: "absolute",
-            top: -28,
-            left: 0,
-            right: 0,
-            bottom: 0,
-          }}
-          pointerEvents="none"
-        />
-        <View className="px-6 pt-2 items-center">
-          <Button
-            variant="sage"
-            size="hero"
-            onPress={handleStart}
-            className="shadow-sm"
-            style={{ width: "100%", maxWidth: 256, height: 50 }}
-          >
-            Begin
-          </Button>
-        </View>
-      </View>
+      <PracticeBeginBar
+        onBegin={handleStart}
+        accessibilityLabel={`Begin ${meditation.name} meditation`}
+      />
     </View>
   );
 }

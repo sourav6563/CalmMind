@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { getMeditation, getTechnique, MEDITATIONS, TECHNIQUES } from '@/constants/techniques';
+
 const MEDITATE_PREF_PREFIX = '@calmmind/pref_meditate_';
 const BREATHE_PREF_PREFIX = '@calmmind/pref_breathe_';
 
@@ -18,6 +20,55 @@ export type BreathePreference = {
   cycles: number;
   soundEnabled: boolean;
 };
+
+export type SavedPracticeTiming = {
+  minutes: number | null;
+  isOpenFlow: boolean;
+};
+
+/**
+ * Reads the user's validated saved duration (or Open Flow) for a given practice.
+ * Returns null if no custom preference has been saved yet.
+ */
+export async function getSavedPracticeTiming(
+  id: string,
+  mode: 'breathe' | 'meditate',
+): Promise<SavedPracticeTiming | null> {
+  try {
+    if (mode === 'breathe') {
+      const technique = getTechnique(id) ?? TECHNIQUES[0];
+      const raw = await AsyncStorage.getItem(`${BREATHE_PREF_PREFIX}${technique.id}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<BreathePreference>;
+      if (
+        typeof parsed.cycles !== 'number' ||
+        !technique.cycleOptions.includes(parsed.cycles)
+      ) {
+        return null;
+      }
+      if (parsed.cycles === 0) {
+        return { minutes: null, isOpenFlow: true };
+      }
+      const cycleSeconds = technique.phases.reduce((sum, p) => sum + p.seconds, 0);
+      const minutes = Math.max(1, Math.round((cycleSeconds * parsed.cycles) / 60));
+      return { minutes, isOpenFlow: false };
+    }
+
+    const meditation = getMeditation(id) ?? getMeditation('body-scan') ?? MEDITATIONS[0];
+    const raw = await AsyncStorage.getItem(`${MEDITATE_PREF_PREFIX}${meditation.id}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<MeditatePreference>;
+    if (
+      typeof parsed.duration !== 'number' ||
+      !meditation.durations.includes(parsed.duration)
+    ) {
+      return null;
+    }
+    return { minutes: parsed.duration, isOpenFlow: false };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Persistently remembers the user's last selected duration and audio style for each meditation.

@@ -50,8 +50,13 @@ export function ZenTabBar({ state, descriptors, navigation }: ZenTabBarProps) {
         backgroundColor: '#F7F5EE',
         borderTopWidth: 1,
         borderTopColor: '#EAE6DB',
-        paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 16 : 8),
-        paddingTop: 8,
+        paddingBottom:
+          Platform.OS === 'ios'
+            ? Math.max(insets.bottom, 16)
+            : insets.bottom > 0
+              ? insets.bottom + 6
+              : 10,
+        paddingTop: 9,
       }}>
       {state.routes.map((route: { key: string; name: string }, index: number) => {
         const descriptor = descriptors[route.key];

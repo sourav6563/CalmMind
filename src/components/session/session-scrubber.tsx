@@ -10,6 +10,8 @@ export type SessionScrubberProps = {
   totalSeconds: number;
   isPaused: boolean;
   onTogglePause: () => void;
+  onFinish?: () => void;
+  finishLabel?: string;
   className?: string;
   disabled?: boolean;
 };
@@ -17,6 +19,8 @@ export type SessionScrubberProps = {
 export function SessionScrubber({
   isPaused,
   onTogglePause,
+  onFinish,
+  finishLabel = "Finish",
   className = "",
   disabled = false,
 }: SessionScrubberProps) {
@@ -49,9 +53,30 @@ export function SessionScrubber({
         <PlayPauseIcon isPlaying={!isPaused} size={16} color="#222522" />
       </Pressable>
 
-      {/* Discreet Zen Pause Indicator: No misleading seconds, zero layout shift */}
-      <View className="h-5 mt-2 items-center justify-center">
-        {isPaused ? (
+      {/* Fixed-height bottom slot: shows Finish CTA in Open Flow or "Paused" hint with zero layout shift */}
+      <View className="h-8 mt-2 items-center justify-center">
+        {isPaused && onFinish ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={finishLabel}
+            disabled={disabled}
+            hitSlop={{ top: 8, bottom: 8, left: 14, right: 14 }}
+            onPress={() => {
+              if (disabled) return;
+              haptics.tick();
+              onFinish();
+            }}
+            className="h-8 px-4 rounded-full bg-white/90 border border-zen-border/90 items-center justify-center active:scale-95 shadow-2xs"
+          >
+            <Text
+              maxFontSizeMultiplier={1.2}
+              numberOfLines={1}
+              className="text-zen-charcoal text-xs font-semibold tracking-wide"
+            >
+              {finishLabel}
+            </Text>
+          </Pressable>
+        ) : isPaused ? (
           <Text className="text-zen-sage text-xs font-semibold tracking-wide">
             Paused
           </Text>
