@@ -344,12 +344,15 @@
     }
 
     .carousel-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 1rem 1.5rem;
-      margin-block-end: clamp(1.5rem, 3.5dvh, 2.25rem);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 0.5rem 1rem;
+      margin-block-end: clamp(1.25rem, 3dvh, 2rem);
+    }
+
+    .carousel-header > div {
+      min-inline-size: 0;
     }
 
     .carousel-controls {
@@ -382,16 +385,19 @@
     .carousel-track {
       position: relative;
       display: flex;
-      gap: 1.25rem;
+      gap: 1rem;
       max-inline-size: 100%;
       overflow-x: auto;
       scroll-snap-type: x mandatory;
       scroll-padding-inline: 0.25rem;
       overscroll-behavior-x: contain;
       touch-action: manipulation;
-      padding-block: 0.25rem 0.85rem;
-      scrollbar-width: thin;
-      scrollbar-color: var(--border) transparent;
+      padding-block: 0.25rem 0.5rem;
+      scrollbar-width: none;
+    }
+
+    .carousel-track::-webkit-scrollbar {
+      display: none;
     }
 
     @media (prefers-reduced-motion: no-preference) {
@@ -401,18 +407,23 @@
     }
 
     .slide-card {
-      flex: 0 0 min(78%, 17.5rem);
+      flex: 0 0 72%;
+      max-inline-size: 16.5rem;
       scroll-snap-align: center;
-      background-color: var(--card);
       border: 1px solid var(--border);
-      border-radius: 1.5rem;
-      padding: 0.65rem;
-      box-shadow: 0 4px 16px var(--shadow);
+      border-radius: 1.25rem;
+      overflow: clip;
+      box-shadow: 0 6px 18px var(--shadow);
     }
 
     @media (min-width: 720px) {
+      .carousel-track {
+        gap: 1.25rem;
+      }
+
       .slide-card {
         flex: 0 0 calc((100% - 2.5rem) / 3);
+        max-inline-size: none;
         scroll-snap-align: start;
       }
     }
@@ -423,7 +434,6 @@
       inline-size: 100%;
       block-size: auto;
       aspect-ratio: 9 / 16;
-      border-radius: 1.05rem;
       object-fit: cover;
     }
 
@@ -589,6 +599,8 @@
         grid-template-columns: 1fr;
         text-align: center;
         justify-items: center;
+        padding-block: 1.5rem 2.25rem;
+        gap: 1.75rem;
       }
 
       .hero-copy {
@@ -599,19 +611,42 @@
 
       .install-panel {
         align-items: center;
+        inline-size: 100%;
       }
 
       .hero-phone {
-        inline-size: min(74%, 17.5rem);
+        inline-size: min(66%, 15.25rem);
       }
 
       .pillars-grid {
         grid-template-columns: 1fr;
+        gap: 0.9rem;
+      }
+
+      .pillar-item {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        column-gap: 0.95rem;
+        row-gap: 0.25rem;
+        padding: 1.15rem 1.2rem;
+        border-radius: 1.25rem;
+      }
+
+      .pillar-item .practice-badge {
+        grid-row: 1 / span 2;
+        align-self: start;
+        margin-block-start: 0.1rem;
+      }
+
+      .pillar-item h3,
+      .pillar-item p {
+        min-inline-size: 0;
       }
 
       .bottom-cta-card {
         flex-direction: column;
         text-align: center;
+        padding: 1.5rem 1.25rem;
       }
 
       .footer-inner {
@@ -621,24 +656,57 @@
 
       .footer-links {
         justify-content: center;
+        gap: 0.5rem 1.15rem;
       }
     }
 
-    @media (max-width: 520px) {
+    @media (max-width: 640px) {
+      .site-header {
+        padding-block: 0.95rem;
+      }
+
+      .pill-badge {
+        margin-block-end: 0.85rem;
+      }
+
+      h1 {
+        font-size: 2.15rem;
+        margin-block-end: 0.75rem;
+      }
+
+      .hero-subtitle {
+        font-size: 0.97rem;
+        margin-block-end: 1.35rem;
+      }
+
+      .app-meta-row {
+        display: none;
+      }
+
+      .section-block {
+        padding-block: 2rem;
+      }
+
+      .section-head {
+        margin-block-end: 1.2rem;
+        gap: 0.4rem;
+      }
+
+      .carousel-btn {
+        inline-size: 2.25rem;
+        block-size: 2.25rem;
+      }
+
       .site-nav ul {
-        gap: 0.25rem 1rem;
+        gap: 0.25rem 0.95rem;
       }
 
       .site-nav a {
         font-size: 0.88rem;
       }
 
-      .carousel-header {
-        align-items: center;
-      }
-
       .btn-play {
-        inline-size: min(100%, 18rem);
+        inline-size: min(100%, 20rem);
       }
     }
 
