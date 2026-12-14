@@ -293,16 +293,22 @@
 
     .hero-visual {
       min-inline-size: 0;
+      inline-size: 100%;
       display: flex;
       justify-content: center;
+    }
+
+    .hero-visual picture {
+      display: flex;
+      justify-content: center;
+      inline-size: 100%;
     }
 
     .hero-phone {
       display: block;
       inline-size: min(100%, 19rem);
       block-size: auto;
-      aspect-ratio: 705 / 1444;
-      border-radius: 2rem;
+      aspect-ratio: 700 / 1443;
       filter: drop-shadow(0 22px 38px rgba(45, 38, 28, 0.14));
     }
 
@@ -407,9 +413,9 @@
     }
 
     .slide-card {
-      flex: 0 0 72%;
-      max-inline-size: 16.5rem;
-      scroll-snap-align: center;
+      flex: 0 0 82%;
+      max-inline-size: 17.5rem;
+      scroll-snap-align: start;
       border: 1px solid var(--border);
       border-radius: 1.25rem;
       overflow: clip;
@@ -424,7 +430,6 @@
       .slide-card {
         flex: 0 0 calc((100% - 2.5rem) / 3);
         max-inline-size: none;
-        scroll-snap-align: start;
       }
     }
 
@@ -774,20 +779,20 @@
         <picture>
           <source
             type="image/avif"
-            srcset="images/hero-phone-400w.avif 400w, images/hero-phone-705w.avif 705w"
-            sizes="(max-width: 860px) 74vw, 304px"
+            srcset="images/hero-phone-400w.avif 400w, images/hero-phone-705w.avif 700w"
+            sizes="(max-width: 860px) 66vw, 304px"
           >
           <source
             type="image/webp"
-            srcset="images/hero-phone-400w.webp 400w, images/hero-phone-705w.webp 705w"
-            sizes="(max-width: 860px) 74vw, 304px"
+            srcset="images/hero-phone-400w.webp 400w, images/hero-phone-705w.webp 700w"
+            sizes="(max-width: 860px) 66vw, 304px"
           >
           <img
             src="images/hero-phone-705w.webp"
             alt="CalmMind home screen showing misty lake artwork, recent practice shortcut, and Breathe and Meditate cards"
             class="hero-phone"
-            width="705"
-            height="1444"
+            width="700"
+            height="1443"
             fetchpriority="high"
             loading="eager"
           >
@@ -817,50 +822,42 @@
         </div>
 
         <div class="carousel-track" tabindex="0" role="group" aria-label="App screenshot gallery">
-          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="1 of 6" data-marker-name="Show Home screen">
+          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="1 of 5" data-marker-name="Show Breathing session">
             <picture>
-              <source type="image/avif" srcset="images/screen-1-home-450w.avif 450w, images/screen-1-home-720w.avif 720w" sizes="(max-width: 719px) 78vw, 330px">
-              <source type="image/webp" srcset="images/screen-1-home-450w.webp 450w, images/screen-1-home-720w.webp 720w" sizes="(max-width: 719px) 78vw, 330px">
-              <img src="images/screen-1-home-450w.webp" alt="Stillness, Made Simple — CalmMind Home screen" width="450" height="800" loading="lazy">
-            </picture>
-          </div>
-
-          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="2 of 6" data-marker-name="Show Breathing session">
-            <picture>
-              <source type="image/avif" srcset="images/screen-2-breathe-live-450w.avif 450w, images/screen-2-breathe-live-720w.avif 720w" sizes="(max-width: 719px) 78vw, 330px">
-              <source type="image/webp" srcset="images/screen-2-breathe-live-450w.webp 450w, images/screen-2-breathe-live-720w.webp 720w" sizes="(max-width: 719px) 78vw, 330px">
+              <source type="image/avif" srcset="images/screen-2-breathe-live-450w.avif 450w, images/screen-2-breathe-live-720w.avif 720w" sizes="(max-width: 719px) 82vw, 330px">
+              <source type="image/webp" srcset="images/screen-2-breathe-live-450w.webp 450w, images/screen-2-breathe-live-720w.webp 720w" sizes="(max-width: 719px) 82vw, 330px">
               <img src="images/screen-2-breathe-live-450w.webp" alt="Follow a Calm Rhythm — Box Breathing live session circle" width="450" height="800" loading="lazy">
             </picture>
           </div>
 
-          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="3 of 6" data-marker-name="Show Breath practices">
+          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="2 of 5" data-marker-name="Show Breath practices">
             <picture>
-              <source type="image/avif" srcset="images/screen-3-breath-list-450w.avif 450w, images/screen-3-breath-list-720w.avif 720w" sizes="(max-width: 719px) 78vw, 330px">
-              <source type="image/webp" srcset="images/screen-3-breath-list-450w.webp 450w, images/screen-3-breath-list-720w.webp 720w" sizes="(max-width: 719px) 78vw, 330px">
+              <source type="image/avif" srcset="images/screen-3-breath-list-450w.avif 450w, images/screen-3-breath-list-720w.avif 720w" sizes="(max-width: 719px) 82vw, 330px">
+              <source type="image/webp" srcset="images/screen-3-breath-list-450w.webp 450w, images/screen-3-breath-list-720w.webp 720w" sizes="(max-width: 719px) 82vw, 330px">
               <img src="images/screen-3-breath-list-450w.webp" alt="Breathe for Calm, Focus and Sleep — 6 breathing rhythms" width="450" height="800" loading="lazy">
             </picture>
           </div>
 
-          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="4 of 6" data-marker-name="Show Meditate practices">
+          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="3 of 5" data-marker-name="Show Meditate practices">
             <picture>
-              <source type="image/avif" srcset="images/screen-4-meditate-list-450w.avif 450w, images/screen-4-meditate-list-720w.avif 720w" sizes="(max-width: 719px) 78vw, 330px">
-              <source type="image/webp" srcset="images/screen-4-meditate-list-450w.webp 450w, images/screen-4-meditate-list-720w.webp 720w" sizes="(max-width: 719px) 78vw, 330px">
-              <img src="images/screen-4-meditate-list-450w.webp" alt="Quiet the Noise Within — 6 meditation practices" width="450" height="800" loading="lazy" fetchpriority="low">
+              <source type="image/avif" srcset="images/screen-4-meditate-list-450w.avif 450w, images/screen-4-meditate-list-720w.avif 720w" sizes="(max-width: 719px) 82vw, 330px">
+              <source type="image/webp" srcset="images/screen-4-meditate-list-450w.webp 450w, images/screen-4-meditate-list-720w.webp 720w" sizes="(max-width: 719px) 82vw, 330px">
+              <img src="images/screen-4-meditate-list-450w.webp" alt="Quiet the Noise Within — 6 meditation practices" width="450" height="800" loading="lazy">
             </picture>
           </div>
 
-          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="5 of 6" data-marker-name="Show Meditation session">
+          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="4 of 5" data-marker-name="Show Meditation session">
             <picture>
-              <source type="image/avif" srcset="images/screen-5-meditate-live-450w.avif 450w, images/screen-5-meditate-live-720w.avif 720w" sizes="(max-width: 719px) 78vw, 330px">
-              <source type="image/webp" srcset="images/screen-5-meditate-live-450w.webp 450w, images/screen-5-meditate-live-720w.webp 720w" sizes="(max-width: 719px) 78vw, 330px">
+              <source type="image/avif" srcset="images/screen-5-meditate-live-450w.avif 450w, images/screen-5-meditate-live-720w.avif 720w" sizes="(max-width: 719px) 82vw, 330px">
+              <source type="image/webp" srcset="images/screen-5-meditate-live-450w.webp 450w, images/screen-5-meditate-live-720w.webp 720w" sizes="(max-width: 719px) 82vw, 330px">
               <img src="images/screen-5-meditate-live-450w.webp" alt="Pure Presence, Zero Distractions — Yoga Nidra session timer" width="450" height="800" loading="lazy" fetchpriority="low">
             </picture>
           </div>
 
-          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="6 of 6" data-marker-name="Show Yoga Nidra setup">
+          <div class="slide-card" role="group" aria-roledescription="slide" aria-label="5 of 5" data-marker-name="Show Yoga Nidra setup">
             <picture>
-              <source type="image/avif" srcset="images/screen-6-yoga-nidra-450w.avif 450w, images/screen-6-yoga-nidra-720w.avif 720w" sizes="(max-width: 719px) 78vw, 330px">
-              <source type="image/webp" srcset="images/screen-6-yoga-nidra-450w.webp 450w, images/screen-6-yoga-nidra-720w.webp 720w" sizes="(max-width: 719px) 78vw, 330px">
+              <source type="image/avif" srcset="images/screen-6-yoga-nidra-450w.avif 450w, images/screen-6-yoga-nidra-720w.avif 720w" sizes="(max-width: 719px) 82vw, 330px">
+              <source type="image/webp" srcset="images/screen-6-yoga-nidra-450w.webp 450w, images/screen-6-yoga-nidra-720w.webp 720w" sizes="(max-width: 719px) 82vw, 330px">
               <img src="images/screen-6-yoga-nidra-450w.webp" alt="Restore Energy Like Deep Sleep — Yoga Nidra setup screen" width="450" height="800" loading="lazy" fetchpriority="low">
             </picture>
           </div>
@@ -995,11 +992,7 @@
 
       function targetScrollLeft(slide) {
         const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
-        if (desktopMq.matches) {
-          return Math.min(maxScroll, Math.max(0, slide.offsetLeft));
-        }
-        const centered = slide.offsetLeft - (track.clientWidth - slide.offsetWidth) / 2;
-        return Math.min(maxScroll, Math.max(0, centered));
+        return Math.min(maxScroll, Math.max(0, slide.offsetLeft));
       }
 
       function nearestSlideIndex() {
