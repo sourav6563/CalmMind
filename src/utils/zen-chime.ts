@@ -83,8 +83,8 @@ async function ensureLockScreenArtworkUrl(): Promise<string | null> {
 }
 
 /**
- * Pre-warms the local `file://` lockscreen artwork cache early at app startup so
- * `setActiveForLockScreen` always receives `artworkUrl` synchronously on first session start.
+ * Pre-warms audio mode and the local `file://` lockscreen artwork cache early at app startup
+ * so native audio session setup never delays the first practice session.
  */
 export function prewarmZenAudioAssets() {
   void configureAudioMode();
@@ -150,6 +150,8 @@ let isMutedGlobal = false;
 let isAudioConfigured = false;
 let audioConfigPromise: Promise<void> | null = null;
 let isSessionActive = false;
+let isBreathPreRoll = false;
+let isBreathPreRollDesired = false;
 let isSlowDownActive = false;
 let isBreathPaused = false;
 let fadeInterval: ReturnType<typeof setInterval> | null = null;
@@ -310,7 +312,7 @@ function rampVolume(
   let hasPlaybackStarted = !waitForPlayback;
   let settleHoldDone = !waitForPlayback;
   let waitTicks = 0;
-  const maxWaitTicks = 12; // Up to ~240ms buffer wait before failsafe ramp start
+  const maxWaitTicks = 35; // Up to ~700ms buffer wait for cold ExoPlayer/AudioTrack startup
   let rampStartMs = Date.now();
   let remainingDurationMs = durationMs;
   let lastWrittenVolume = clampedFrom;
@@ -349,7 +351,9 @@ function rampVolume(
       settleHoldDone = true;
       rampStartMs = Date.now();
       const waitedMs = (waitTicks + 1) * intervalTime;
-      remainingDurationMs = Math.max(Math.min(durationMs, 400), durationMs - waitedMs);
+      // Preserve a calm, unhurried swell without compressing the first ramp after a cold wait
+      const minComfortDurationMs = Math.max(Math.min(durationMs, 400), Math.round(durationMs * 0.7));
+      remainingDurationMs = Math.max(minComfortDurationMs, durationMs - waitedMs);
     }
 
     const elapsedMs = Date.now() - rampStartMs;
@@ -418,15 +422,17 @@ export async function configureAudioMode(): Promise<void> {
 }
 
 /**
- * Pre-warms the audio engine during the 3-second preparation countdown.
- * Strictly guarantees ZERO sound playback during the countdown, pre-loads the asset,
- * and sets native volume to 0.00 ahead of time to eliminate any initial audio pops or delays.
+ * Pre-warms the breathing audio engine during the 3-second preparation countdown.
+ * Pre-loads the asset and silently pre-rolls ExoPlayer at strict 0.000 volume when unmuted
+ * so the first inhale swells instantaneously without a cold-start audio glitch or rushed ramp.
  */
-export function prepareZenBreathscape(): number {
+export function prepareZenBreathscape(options?: { isMuted?: boolean }): number {
   breathOwnerToken += 1;
+  const prepOwner = breathOwnerToken;
   try {
-    void configureAudioMode();
     isSessionActive = false;
+    isBreathPreRoll = false;
+    isBreathPreRollDesired = !options?.isMuted;
     isSlowDownActive = false;
     isBreathPaused = false;
     suppressAutoPauseUntilMs = 0;
@@ -437,6 +443,7 @@ export function prepareZenBreathscape(): number {
     currentPhaseTotalSeconds = 4;
     clearFade();
 
+    const hadExistingPlayer = !!soundPlayer;
     if (!soundPlayer) {
       soundPlayer = createAudioPlayer(BREATH_AMBIENT_ASSET, {
         keepAudioSessionActive: true,
@@ -445,16 +452,99 @@ export function prepareZenBreathscape(): number {
     }
     soundPlayer.volume = 0;
     soundPlayer.pause();
-    try {
-      void soundPlayer.seekTo(0);
-    } catch {
-      // Ignore seek errors before player finishes loading
+    if (hadExistingPlayer) {
+      try {
+        if (soundPlayer.currentTime > 0.05) {
+          void soundPlayer.seekTo(0).catch(() => {});
+        }
+      } catch {
+        // Ignore seek errors before player finishes loading
+      }
     }
     setupStatusListener(soundPlayer);
+
+    const beginSilentBreathPreRoll = () => {
+      if (
+        prepOwner !== breathOwnerToken ||
+        isSessionActive ||
+        isBreathPaused ||
+        !isBreathPreRollDesired ||
+        !soundPlayer
+      ) {
+        return;
+      }
+      try {
+        isBreathPreRoll = true;
+        soundPlayer.loop = true;
+        soundPlayer.volume = 0;
+        currentAudioVolume = 0;
+        suppressAutoPauseUntilMs = Date.now() + 900;
+        soundPlayer.play();
+      } catch {
+        isBreathPreRoll = false;
+      }
+    };
+
+    if (isAudioConfigured) {
+      beginSilentBreathPreRoll();
+    } else {
+      void configureAudioMode().then(beginSilentBreathPreRoll);
+    }
   } catch {
     // Graceful fallback
   }
   return breathOwnerToken;
+}
+
+/**
+ * Keeps breathing silent pre-roll aligned with pause/mute actions during the 3-second countdown.
+ */
+export function setZenBreathscapePreRollPaused(paused: boolean) {
+  if (isSessionActive) return;
+  const wasDesired = isBreathPreRollDesired;
+  isBreathPreRollDesired = !paused;
+  try {
+    if (!soundPlayer) return;
+    if (paused) {
+      if (!wasDesired && !isBreathPreRoll && !soundPlayer.playing) {
+        soundPlayer.volume = 0;
+        currentAudioVolume = 0;
+        return;
+      }
+      isBreathPreRoll = false;
+      soundPlayer.volume = 0;
+      currentAudioVolume = 0;
+      soundPlayer.pause();
+      return;
+    }
+    if (wasDesired || (isBreathPreRoll && soundPlayer.playing)) {
+      return;
+    }
+    const prepOwner = breathOwnerToken;
+    const resumePreRoll = () => {
+      if (
+        prepOwner !== breathOwnerToken ||
+        isSessionActive ||
+        !isBreathPreRollDesired ||
+        !soundPlayer
+      ) {
+        return;
+      }
+      isBreathPreRoll = true;
+      soundPlayer.loop = true;
+      soundPlayer.volume = 0;
+      currentAudioVolume = 0;
+      suppressAutoPauseUntilMs = Date.now() + 900;
+      soundPlayer.play();
+    };
+    if (isAudioConfigured) {
+      resumePreRoll();
+    } else {
+      void configureAudioMode().then(resumePreRoll);
+    }
+  } catch {
+    // Graceful fallback
+  }
 }
 
 let statusSubscription: { remove: () => void } | null = null;
@@ -584,7 +674,15 @@ export function startZenBreathscape(options?: {
   isPartialInhale?: boolean;
 }) {
   try {
+    const reusePreRollPlayer = !!(
+      soundPlayer &&
+      isBreathPreRoll &&
+      soundPlayer.playing &&
+      (soundPlayer.isLoaded ?? true)
+    );
     isSessionActive = true;
+    isBreathPreRoll = false;
+    isBreathPreRollDesired = false;
     isBreathPaused = false;
     isMutedGlobal = !!options?.isMuted;
     isSlowDownActive = false;
@@ -636,7 +734,14 @@ export function startZenBreathscape(options?: {
       suppressAutoPauseUntilMs = Date.now() + 900;
       soundPlayer.volume = 0;
       currentAudioVolume = 0;
-      soundPlayer.play();
+      const alreadyStreaming = !!(
+        reusePreRollPlayer &&
+        soundPlayer.playing &&
+        (soundPlayer.isLoaded ?? true)
+      );
+      if (!alreadyStreaming) {
+        soundPlayer.play();
+      }
       syncBreathLockScreenControls(true);
       startBreathWatchdog();
 
@@ -647,7 +752,7 @@ export function startZenBreathscape(options?: {
         introDurationMs,
         'inhale',
         undefined,
-        true
+        !alreadyStreaming
       );
     };
 
@@ -961,6 +1066,8 @@ export function stopZenBreathscapeImmediately(ownerToken?: number) {
   clearFade();
   stopBreathWatchdog();
   isSessionActive = false;
+  isBreathPreRoll = false;
+  isBreathPreRollDesired = false;
   isSlowDownActive = false;
   isBreathPaused = false;
   suppressAutoPauseUntilMs = 0;
@@ -988,6 +1095,8 @@ export function releaseZenBreathscape(ownerToken?: number) {
   clearFade();
   stopBreathWatchdog();
   isSessionActive = false;
+  isBreathPreRoll = false;
+  isBreathPreRollDesired = false;
   isSlowDownActive = false;
   isBreathPaused = false;
   suppressAutoPauseUntilMs = 0;
@@ -1034,7 +1143,13 @@ export function prepareSingingBowl() {
     }
     bellPlayer.volume = 0;
     bellPlayer.pause();
-    void bellPlayer.seekTo(0);
+    try {
+      if (bellPlayer.currentTime > 0.05) {
+        void bellPlayer.seekTo(0).catch(() => {});
+      }
+    } catch {
+      // Ignore seek errors before player finishes loading
+    }
   } catch {
     // Graceful fallback
   }
@@ -1065,8 +1180,17 @@ export function playSingingBowl(volume = 0.50) {
         bellPlayer.pause();
       }
 
+      // Reset ended/mid-track position before checking isLoaded (ExoPlayer STATE_ENDED reports isLoaded=false)
       if (bellPlayer.currentTime > 0.05) {
         await bellPlayer.seekTo(0);
+      }
+      if (myGen !== bellPlaybackGeneration || !bellPlayer) return;
+
+      // Wait briefly if native player is still buffering on cold start so attack chime isn't clipped
+      for (let wait = 0; wait < 20; wait += 1) {
+        if (myGen !== bellPlaybackGeneration || !bellPlayer) return;
+        if (bellPlayer.isLoaded) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
       }
       if (myGen !== bellPlaybackGeneration || !bellPlayer) return;
 
@@ -1245,7 +1369,7 @@ function rampMeditationVolume(
   let hasPlaybackStarted = !waitForPlayback;
   let settleHoldDone = !waitForPlayback;
   let waitTicks = 0;
-  const maxWaitTicks = 8;
+  const maxWaitTicks = Math.max(8, Math.round(700 / intervalTime));
   let rampStartMs = Date.now();
   let remainingDurationMs = durationMs;
   let lastWrittenVolume = clampedFrom;
@@ -1277,7 +1401,8 @@ function rampMeditationVolume(
       settleHoldDone = true;
       rampStartMs = Date.now();
       const waitedMs = (waitTicks + 1) * intervalTime;
-      remainingDurationMs = Math.max(Math.min(durationMs, 400), durationMs - waitedMs);
+      const minComfortDurationMs = Math.max(Math.min(durationMs, 400), Math.round(durationMs * 0.7));
+      remainingDurationMs = Math.max(minComfortDurationMs, durationMs - waitedMs);
     }
 
     const elapsedMs = Date.now() - rampStartMs;

@@ -660,6 +660,7 @@ export function buildGuidedSchedule(
 const GUIDED_VOICE_GAIN = 0.42;
 
 let voicePlayer: AudioPlayer | null = null;
+let preloadedVoiceAsset: AudioSource | null = null;
 let voiceStatusSub: { remove: () => void } | null = null;
 let finishSafetyTimer: ReturnType<typeof setTimeout> | null = null;
 let voiceFadeTimer: ReturnType<typeof setInterval> | null = null;
@@ -700,7 +701,11 @@ function clearVoiceFade() {
   }
 }
 
-function fadeVoiceVolume(toVolume: number, durationMs = 160) {
+function fadeVoiceVolume(
+  toVolume: number,
+  durationMs = 160,
+  waitForPlayback = false,
+) {
   clearVoiceFade();
   const player = voicePlayer;
   if (!player) return;
@@ -711,7 +716,7 @@ function fadeVoiceVolume(toVolume: number, durationMs = 160) {
   } catch {
     startVol = 0;
   }
-  if (durationMs <= 0 || Math.abs(clampedTo - startVol) < 0.005) {
+  if (durationMs <= 0 || (!waitForPlayback && Math.abs(clampedTo - startVol) < 0.005)) {
     try {
       player.volume = clampedTo;
     } catch {
@@ -719,13 +724,49 @@ function fadeVoiceVolume(toVolume: number, durationMs = 160) {
     }
     return;
   }
-  const startedAt = Date.now();
+
+  let isAlreadyPlaying = false;
+  if (waitForPlayback) {
+    try {
+      isAlreadyPlaying = !!player.playing;
+    } catch {
+      isAlreadyPlaying = false;
+    }
+  }
+
+  let hasStarted = !waitForPlayback || isAlreadyPlaying;
+  let settleHoldDone = hasStarted;
+  let waitTicks = 0;
+  const maxWaitTicks = 18; // Up to ~360ms buffer wait after cold start or replace()
+  let startedAt = Date.now();
   const myGen = clipGeneration;
+
   voiceFadeTimer = setInterval(() => {
-    if (myGen !== clipGeneration || player !== voicePlayer) {
+    if (myGen !== clipGeneration || player !== voicePlayer || isVoicePaused) {
       clearVoiceFade();
       return;
     }
+
+    if (!hasStarted) {
+      if (player.playing || waitTicks >= maxWaitTicks) {
+        hasStarted = true;
+        // Let ExoPlayer emit at least 1 silent frame at 0.000 before climbing
+        return;
+      }
+      waitTicks += 1;
+      try {
+        player.volume = startVol;
+      } catch {
+        clearVoiceFade();
+      }
+      return;
+    }
+
+    if (!settleHoldDone) {
+      settleHoldDone = true;
+      startedAt = Date.now();
+    }
+
     const p = Math.min(1, (Date.now() - startedAt) / durationMs);
     const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
     const next = startVol + (clampedTo - startVol) * eased;
@@ -772,15 +813,39 @@ function completeCurrentClip() {
   }
 }
 
-export function prepareGuidedVoice(muted = false): number {
+export function prepareGuidedVoice(
+  muted = false,
+  firstCueAsset?: AudioSource,
+): number {
   voiceOwnerToken += 1;
   clipGeneration += 1;
   isVoiceMuted = muted;
   isVoicePaused = false;
   isVoiceSpeaking = false;
   activeFinishCallback = null;
+  preloadedVoiceAsset = null;
   clearVoiceFade();
   clearVoiceTimer();
+
+  if (firstCueAsset) {
+    try {
+      if (!voicePlayer) {
+        voicePlayer = createAudioPlayer(firstCueAsset, {
+          keepAudioSessionActive: true,
+          updateInterval: 250,
+        });
+      } else {
+        voicePlayer.pause();
+        voicePlayer.replace(firstCueAsset);
+      }
+      voicePlayer.loop = false;
+      voicePlayer.volume = 0;
+      preloadedVoiceAsset = firstCueAsset;
+    } catch {
+      preloadedVoiceAsset = null;
+    }
+  }
+
   return voiceOwnerToken;
 }
 
@@ -814,12 +879,25 @@ export function playGuidedVoiceCue(
         clipReplacedAtMs = Date.now();
         clipStartedAtMs = clipReplacedAtMs;
 
+        const isPreloadedTarget = !!voicePlayer && preloadedVoiceAsset === cue.asset;
+        preloadedVoiceAsset = null;
+
         if (!voicePlayer) {
           voicePlayer = createAudioPlayer(cue.asset, {
             keepAudioSessionActive: true,
             updateInterval: 250,
           });
           voicePlayer.loop = false;
+        } else if (isPreloadedTarget) {
+          voicePlayer.pause();
+          voicePlayer.loop = false;
+          try {
+            if (voicePlayer.currentTime > 0.05) {
+              void voicePlayer.seekTo(0).catch(() => {});
+            }
+          } catch {
+            // Ignore seek errors before player finishes loading
+          }
         } else {
           voicePlayer.pause();
           voicePlayer.replace(cue.asset);
@@ -843,7 +921,7 @@ export function playGuidedVoiceCue(
         }
 
         clearVoiceFade();
-        voicePlayer.volume = isVoiceMuted ? 0 : GUIDED_VOICE_GAIN;
+        voicePlayer.volume = 0;
 
         clearVoiceTimer();
         finishSafetyTimer = setTimeout(() => {
@@ -855,6 +933,7 @@ export function playGuidedVoiceCue(
         voicePlayer.play();
 
         if (!isVoiceMuted) {
+          fadeVoiceVolume(GUIDED_VOICE_GAIN, 80, true);
           options?.onStart?.();
         }
       } catch {
@@ -902,8 +981,11 @@ export function resumeGuidedVoice() {
   try {
     if (voicePlayer) {
       clearVoiceFade();
-      voicePlayer.volume = isVoiceMuted ? 0 : GUIDED_VOICE_GAIN;
+      voicePlayer.volume = 0;
       voicePlayer.play();
+      if (!isVoiceMuted) {
+        fadeVoiceVolume(GUIDED_VOICE_GAIN, 80, true);
+      }
     }
   } catch {
     // ignore
@@ -918,7 +1000,7 @@ export function setGuidedVoiceMuted(muted: boolean) {
         fadeVoiceVolume(muted ? 0 : GUIDED_VOICE_GAIN, 160);
       } else {
         clearVoiceFade();
-        voicePlayer.volume = muted ? 0 : GUIDED_VOICE_GAIN;
+        voicePlayer.volume = 0;
       }
     }
   } catch {
@@ -942,6 +1024,7 @@ export function stopGuidedVoiceImmediately(ownerToken?: number) {
   isVoicePaused = false;
   activeFinishCallback = null;
   remainingClipMs = 0;
+  preloadedVoiceAsset = null;
   try {
     if (voicePlayer) {
       voicePlayer.volume = 0;
@@ -957,6 +1040,7 @@ export function releaseGuidedVoice(ownerToken?: number) {
     return;
   }
   stopGuidedVoiceImmediately(ownerToken);
+  preloadedVoiceAsset = null;
   if (voicePlayer) {
     disposeVoicePlayer(voicePlayer);
     voicePlayer = null;

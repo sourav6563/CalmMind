@@ -185,10 +185,8 @@ export default function HomeScreen() {
         syncGreeting();
       }
     });
-    const timer = setInterval(syncGreeting, 60_000);
     return () => {
       sub.remove();
-      clearInterval(timer);
     };
   }, [syncGreeting]);
 
@@ -247,11 +245,15 @@ export default function HomeScreen() {
   const breatheCount = TECHNIQUES.filter((t) => t.id !== 'coherent').length;
   const meditateCount = MEDITATIONS.filter((m) => m.id !== 'focused-attention').length;
 
-  // Keep recent session & time-of-day greeting always in sync when returning to Home
+  // Keep recent session & time-of-day greeting synced only while Home tab is focused
   useFocusEffect(
     useCallback(() => {
       void refresh();
       syncGreeting();
+      const timer = setInterval(syncGreeting, 60_000);
+      return () => {
+        clearInterval(timer);
+      };
     }, [refresh, syncGreeting])
   );
 

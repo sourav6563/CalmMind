@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -41,6 +41,7 @@ export function MeditationHalo({
   const pulse = useSharedValue(1);
   const promptOpacity = useSharedValue(1);
   const [displayedPrompt, setDisplayedPrompt] = useState(currentPrompt);
+  const lastPromptRef = useRef(currentPrompt);
 
   // Slow, subtle focus pulse; non-guided sessions stay closer to stillness.
   useEffect(() => {
@@ -79,7 +80,8 @@ export function MeditationHalo({
       return;
     }
 
-    if (currentPrompt === displayedPrompt) return;
+    if (currentPrompt === lastPromptRef.current) return;
+    lastPromptRef.current = currentPrompt;
 
     cancelAnimation(promptOpacity);
     promptOpacity.value = withSequence(
@@ -90,7 +92,7 @@ export function MeditationHalo({
       }),
       withTiming(1, { duration: 450, easing: Easing.in(Easing.ease) }),
     );
-  }, [currentPrompt, displayedPrompt, promptOpacity, reduceMotion]);
+  }, [currentPrompt, promptOpacity, reduceMotion]);
 
   useEffect(() => {
     return () => {

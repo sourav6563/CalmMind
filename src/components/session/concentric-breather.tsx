@@ -66,6 +66,7 @@ export function ConcentricBreather({
   // Zen Philosophy: The center is anchored in stillness (no jumping, shifting, or flickering)
   const [currentLabel, setCurrentLabel] = useState(phaseLabel);
   const [currentSubCue, setCurrentSubCue] = useState(subCue);
+  const lastTextKeyRef = useRef(`${phaseLabel}\0${subCue}`);
 
   // Soft Zen Ink Cross-Dissolve: old text dissolves softly, swaps at 0, new text emerges
   useEffect(() => {
@@ -75,7 +76,10 @@ export function ConcentricBreather({
       return;
     }
 
-    if (phaseLabel === currentLabel && subCue === currentSubCue) return;
+    const nextKey = `${phaseLabel}\0${subCue}`;
+
+    if (nextKey === lastTextKeyRef.current) return;
+    lastTextKeyRef.current = nextKey;
 
     cancelAnimation(textOpacity);
     textOpacity.value = withTiming(
@@ -92,7 +96,7 @@ export function ConcentricBreather({
         }
       }
     );
-  }, [phaseLabel, subCue, currentLabel, currentSubCue, textOpacity, reduceMotion]);
+  }, [phaseLabel, subCue, textOpacity, reduceMotion]);
 
   // Smooth respiratory transitions on the outer halo rings
   useEffect(() => {

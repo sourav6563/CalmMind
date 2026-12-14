@@ -127,6 +127,7 @@ export default function ActiveMeditationSessionScreen() {
   const soundscapeOwnerRef = useRef(0);
   const voiceOwnerRef = useRef(0);
   const hasStartedAudioRef = useRef(false);
+  const justStartedAudioCommitRef = useRef(false);
   const hasPlayedClosingBellRef = useRef(false);
   const prepAccumulatedMsRef = useRef(0);
   const prepTickRef = useRef<(() => void) | null>(null);
@@ -140,6 +141,10 @@ export default function ActiveMeditationSessionScreen() {
         : [],
     [useGuidedVoice, meditation.id, sessionMinutes],
   );
+  const firstCueAssetRef = useRef(voiceSchedule[0]?.asset);
+  useEffect(() => {
+    firstCueAssetRef.current = voiceSchedule[0]?.asset;
+  }, [voiceSchedule]);
   const lastTriggeredCueIdxRef = useRef(-1);
   const lastPreDuckedCueIdxRef = useRef(-1);
 
@@ -154,7 +159,10 @@ export default function ActiveMeditationSessionScreen() {
       sessionTitle: meditation.name,
       prewarmForeground: true,
     });
-    const voiceOwner = prepareGuidedVoice(false);
+    const voiceOwner = prepareGuidedVoice(
+      isMutedRef.current,
+      firstCueAssetRef.current,
+    );
     soundscapeOwnerRef.current = soundscapeOwner;
     voiceOwnerRef.current = voiceOwner;
     lastTriggeredCueIdxRef.current = -1;
@@ -220,6 +228,7 @@ export default function ActiveMeditationSessionScreen() {
       !hasStartedAudioRef.current
     ) {
       hasStartedAudioRef.current = true;
+      justStartedAudioCommitRef.current = true;
       setGuidedVoiceMuted(isMutedRef.current);
       // Authentic acoustic Tibetan singing bowl signals practitioner to close eyes
       if (!isMutedRef.current) {
@@ -251,6 +260,12 @@ export default function ActiveMeditationSessionScreen() {
   const prevPausedRef = useRef(isPaused);
   useEffect(() => {
     if (isCompleted) {
+      prevPausedRef.current = isPaused;
+      justStartedAudioCommitRef.current = false;
+      return;
+    }
+    if (justStartedAudioCommitRef.current) {
+      justStartedAudioCommitRef.current = false;
       prevPausedRef.current = isPaused;
       return;
     }

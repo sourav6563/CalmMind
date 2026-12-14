@@ -33,6 +33,7 @@ import {
   resumeZenBreathscape,
   setBreathPlaybackListener,
   setZenBreathscapeMuted,
+  setZenBreathscapePreRollPaused,
   startZenBreathscape,
   stopZenBreathscapeImmediately,
 } from "@/utils/zen-chime";
@@ -81,6 +82,10 @@ export default function ActiveBreatheSessionScreen() {
   // Sound enabled by default unless explicitly 0 or silent
   const initialSoundActive = sound !== "0" && guidance !== "silent";
   const [isSoundMuted, setIsSoundMuted] = useState(!initialSoundActive);
+  const isSoundMutedRef = useRef(isSoundMuted);
+  useEffect(() => {
+    isSoundMutedRef.current = isSoundMuted;
+  }, [isSoundMuted]);
 
   const cycleSeconds = technique.phases.reduce((sum, p) => sum + p.seconds, 0);
   const trailingHoldSeconds =
@@ -115,6 +120,7 @@ export default function ActiveBreatheSessionScreen() {
   const breathOwnerRef = useRef(0);
   const elapsedMsRef = useRef(0);
   const hasStartedBreathscapeRef = useRef(false);
+  const justStartedAudioCommitRef = useRef(false);
   const lastModulatedPhaseRef = useRef<{ cycle: number; phaseIndex: number }>({
     cycle: -1,
     phaseIndex: -1,
@@ -127,7 +133,7 @@ export default function ActiveBreatheSessionScreen() {
 
   useEffect(() => {
     void saveRecentSession(technique.id, "breathe");
-    const owner = prepareZenBreathscape();
+    const owner = prepareZenBreathscape({ isMuted: isSoundMutedRef.current });
     breathOwnerRef.current = owner;
     elapsedMsRef.current = 0;
     return () => {
@@ -135,6 +141,12 @@ export default function ActiveBreatheSessionScreen() {
       releaseZenBreathscape(owner);
     };
   }, [technique.id]);
+
+  // Keep silent audio pre-roll aligned with pause/mute state during the 3s countdown
+  useEffect(() => {
+    if (!isPrepping || isCompleted) return;
+    setZenBreathscapePreRollPaused(isPaused || isSoundMuted);
+  }, [isPrepping, isPaused, isSoundMuted, isCompleted]);
 
   // Keep screen awake during active breathing practice
   useEffect(() => {
@@ -179,6 +191,7 @@ export default function ActiveBreatheSessionScreen() {
       !hasStartedBreathscapeRef.current
     ) {
       hasStartedBreathscapeRef.current = true;
+      justStartedAudioCommitRef.current = true;
       lastModulatedPhaseRef.current = { cycle: 1, phaseIndex: 0 };
       const nextAfterFirst = technique.phases[1];
       startZenBreathscape({
@@ -365,6 +378,12 @@ export default function ActiveBreatheSessionScreen() {
   const prevPausedRef = useRef(isPaused);
   useEffect(() => {
     if (isPrepping || isCompleted) {
+      prevPausedRef.current = isPaused;
+      justStartedAudioCommitRef.current = false;
+      return;
+    }
+    if (justStartedAudioCommitRef.current) {
+      justStartedAudioCommitRef.current = false;
       prevPausedRef.current = isPaused;
       return;
     }

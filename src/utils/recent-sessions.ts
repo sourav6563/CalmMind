@@ -57,6 +57,7 @@ export function useRecentSession() {
   const [loading, setLoading] = useState(true);
   const requestIdRef = useRef(0);
   const isMountedRef = useRef(true);
+  const lastSnapshotKeyRef = useRef<string | null>(null);
 
   const loadLatest = useCallback(async () => {
     const reqId = ++requestIdRef.current;
@@ -66,6 +67,18 @@ export function useRecentSession() {
     const timing = hasHistory ? await getSavedPracticeTiming(latest.id, latest.mode) : null;
 
     if (!isMountedRef.current || reqId !== requestIdRef.current) return;
+
+    const snapshotKey = [
+      hasHistory ? '1' : '0',
+      list.map((item) => `${item.mode}:${item.id}:${item.timestamp}`).join('|'),
+      timing ? `${timing.isOpenFlow ? 'open' : timing.minutes}` : 'none',
+    ].join('::');
+
+    if (lastSnapshotKeyRef.current === snapshotKey) {
+      setLoading((prev) => (prev ? false : prev));
+      return;
+    }
+    lastSnapshotKeyRef.current = snapshotKey;
 
     setRecentList(list);
     setRecent(latest);
