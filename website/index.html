@@ -229,7 +229,7 @@
       display: inline-flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 0.85rem;
+      gap: 0.75rem;
     }
 
     .app-meta-row {
@@ -268,26 +268,34 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 0.65rem;
-      min-block-size: 3.25rem;
-      padding: 0.8rem 1.8rem;
+      gap: 0.5rem;
+      min-block-size: 2.75rem;
+      padding: 0.58rem 1.2rem;
       border-radius: 999px;
       background-color: var(--sage);
       color: #FFFFFF;
-      font-size: 0.97rem;
+      font-size: 0.9rem;
       font-weight: 600;
-      box-shadow: 0 8px 22px rgba(78, 113, 88, 0.22);
-      transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+      letter-spacing: 0.005em;
+      touch-action: manipulation;
+      box-shadow: 0 2px 10px rgba(78, 113, 88, 0.16);
+      transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease, scale 0.15s ease-out;
     }
 
     .btn-play:hover {
       background-color: var(--sage-hover);
-      box-shadow: 0 10px 26px rgba(78, 113, 88, 0.28);
+      box-shadow: 0 4px 14px rgba(78, 113, 88, 0.22);
       transform: translateY(-1px);
     }
 
+    .btn-play:active {
+      transform: translateY(0);
+      scale: 0.98;
+      box-shadow: 0 1px 4px rgba(78, 113, 88, 0.16);
+    }
+
     .cta-note {
-      font-size: 0.85rem;
+      font-size: 0.82rem;
       color: var(--muted);
     }
 
@@ -709,15 +717,13 @@
       .site-nav a {
         font-size: 0.88rem;
       }
-
-      .btn-play {
-        inline-size: min(100%, 20rem);
-      }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .btn-play:hover {
+      .btn-play:hover,
+      .btn-play:active {
         transform: none;
+        scale: 1;
       }
     }
   </style>
@@ -764,14 +770,18 @@
             class="btn-play"
             target="_blank"
             rel="noopener"
+            aria-label="Get CalmMind on Google Play"
           >
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M3.609 1.814L13.792 12 3.61 22.186a1.597 1.597 0 0 1-.61-.954V2.768c0-.36.219-.714.609-.954zm11.235 11.238l2.25 2.25-11.512 6.643 9.262-8.893zm0-2.104L5.582 2.055l11.512 6.643-2.25 2.25zm1.484 1.052l3.411 1.968c.957.552.957 1.455 0 2.007l-3.411 1.968-2.079-2.079 2.079-1.864z"/>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M3.25 3.6C3.25 3.05 3.45 3 3.7 3.25L12.45 12L3.7 20.75C3.45 21 3.25 20.95 3.25 20.4Z"/>
+              <path d="M4.51 2.96L15.36 9.09L13 11.45Z"/>
+              <path d="M4.51 21.04L13 12.55L15.36 14.91Z"/>
+              <path d="M13.55 12L16.06 9.49L19.65 11.52C20.25 11.86 20.25 12.14 19.65 12.48L16.06 14.51Z"/>
             </svg>
-            <span>Get it on Google Play</span>
+            <span>Google Play</span>
           </a>
 
-          <p class="cta-note">Free on Android · No ads or sign-ups</p>
+          <p class="cta-note">Works offline · Zero sign-ups</p>
         </div>
       </div>
 
@@ -923,11 +933,15 @@
           class="btn-play"
           target="_blank"
           rel="noopener"
+          aria-label="Get CalmMind on Google Play"
         >
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M3.609 1.814L13.792 12 3.61 22.186a1.597 1.597 0 0 1-.61-.954V2.768c0-.36.219-.714.609-.954zm11.235 11.238l2.25 2.25-11.512 6.643 9.262-8.893zm0-2.104L5.582 2.055l11.512 6.643-2.25 2.25zm1.484 1.052l3.411 1.968c.957.552.957 1.455 0 2.007l-3.411 1.968-2.079-2.079 2.079-1.864z"/>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3.25 3.6C3.25 3.05 3.45 3 3.7 3.25L12.45 12L3.7 20.75C3.45 21 3.25 20.95 3.25 20.4Z"/>
+            <path d="M4.51 2.96L15.36 9.09L13 11.45Z"/>
+            <path d="M4.51 21.04L13 12.55L15.36 14.91Z"/>
+            <path d="M13.55 12L16.06 9.49L19.65 11.52C20.25 11.86 20.25 12.14 19.65 12.48L16.06 14.51Z"/>
           </svg>
-          <span>Get it on Google Play</span>
+          <span>Google Play</span>
         </a>
       </div>
     </section>
