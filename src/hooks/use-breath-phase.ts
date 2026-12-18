@@ -25,6 +25,8 @@ export type BreathPhaseState = {
   /** Seconds remaining in the current phase (ceil, min 1). */
   secondsLeft: number;
   status: BreathStatus;
+  /** Exact remaining milliseconds in the current phase for drift-free audio resume. */
+  getRemainingMs: () => number;
   /** Reset back to round 1, phase 0. */
   reset: () => void;
 };
@@ -163,6 +165,18 @@ export function useBreathPhase(
     }
   }, [running, finished]);
 
+  const getRemainingMs = useCallback(() => {
+    if (finished) return 0;
+    if (pausedRemainingRef.current > 0) {
+      return pausedRemainingRef.current;
+    }
+    if (deadlineRef.current > 0) {
+      return Math.max(0, deadlineRef.current - Date.now());
+    }
+    const activePhase = safePhases[Math.min(posRef.current.phaseIndex, safePhases.length - 1)];
+    return activePhase.seconds * 1000;
+  }, [finished, safePhases]);
+
   const secondsLeft = Math.max(1, Math.ceil((1 - progress) * phase.seconds));
 
   // Derived only from state — never reads refs during render.
@@ -171,6 +185,6 @@ export function useBreathPhase(
   else if (running) status = 'running';
   else if (progress > 0 || phaseIndex > 0 || cycle > 1) status = 'paused';
 
-  return { phase, phaseIndex, cycle, progress, secondsLeft, status, reset };
+  return { phase, phaseIndex, cycle, progress, secondsLeft, status, getRemainingMs, reset };
 }
 

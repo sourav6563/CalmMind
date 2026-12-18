@@ -106,6 +106,10 @@ export default function ActiveMeditationSessionScreen() {
     isMutedRef.current = isMuted;
   }, [isMuted]);
   const [isPaused, setIsPaused] = useState(false);
+  const isPausedRef = useRef(isPaused);
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [prepCount, setPrepCount] = useState<number>(3);
   const [isCompleted, setIsCompleted] = useState(false);
@@ -133,7 +137,10 @@ export default function ActiveMeditationSessionScreen() {
   const prepTickRef = useRef<(() => void) | null>(null);
   const accumulatedMsRef = useRef(0);
   const tickRef = useRef<(() => void) | null>(null);
+  const lastTickRunMsRef = useRef(0);
+  const hasSavedRecentRef = useRef(false);
   const useGuidedVoice = isGuided && hasGuidedVoice(meditation.id);
+  const useAudioFocus = selectedSoundscape !== "silent" || useGuidedVoice;
   const voiceSchedule = useMemo(
     () =>
       useGuidedVoice
@@ -154,20 +161,21 @@ export default function ActiveMeditationSessionScreen() {
   const numberOpacity = useSharedValue(1);
 
   useEffect(() => {
-    void saveRecentSession(meditation.id, "meditate");
     const soundscapeOwner = prepareZenMeditationSoundscape({
       sessionTitle: meditation.name,
       prewarmForeground: true,
+      useAudioFocus,
     });
     const voiceOwner = prepareGuidedVoice(
       isMutedRef.current,
-      firstCueAssetRef.current,
+      useGuidedVoice ? firstCueAssetRef.current : undefined,
     );
     soundscapeOwnerRef.current = soundscapeOwner;
     voiceOwnerRef.current = voiceOwner;
     lastTriggeredCueIdxRef.current = -1;
     lastPreDuckedCueIdxRef.current = -1;
     hasPlayedClosingBellRef.current = false;
+    hasSavedRecentRef.current = false;
     prepAccumulatedMsRef.current = 0;
     accumulatedMsRef.current = 0;
     return () => {
@@ -176,7 +184,7 @@ export default function ActiveMeditationSessionScreen() {
       stopZenMeditationSoundscapeImmediately(soundscapeOwner);
       releaseZenMeditationSoundscape(soundscapeOwner);
     };
-  }, [meditation.id, meditation.name]);
+  }, [meditation.id, meditation.name, useAudioFocus, useGuidedVoice]);
 
   // Keep screen awake during active practice; release on pause, completion, or exit
   useEffect(() => {
@@ -194,7 +202,7 @@ export default function ActiveMeditationSessionScreen() {
   // Synchronize remote media controls & native playback heartbeat (keeps voice cues/bells on-time with screen off)
   useEffect(() => {
     setMeditationPlaybackListener((isPlaying) => {
-      if (isCompletedRef.current || prepCountRef.current > 0) {
+      if (isCompletedRef.current) {
         return;
       }
       // Ignore non-playing updates once closing bell or completion has initiated
@@ -207,11 +215,16 @@ export default function ActiveMeditationSessionScreen() {
         pauseGuidedVoice();
         return;
       }
+      if (!isPlaying && prepCountRef.current > 0 && AppState.currentState === "active") {
+        setShowExitConfirm(true);
+      }
       setIsPaused((prev) => (prev === !isPlaying ? prev : !isPlaying));
     });
     setMeditationTickListener(() => {
       prepTickRef.current?.();
-      tickRef.current?.();
+      if (Date.now() - lastTickRunMsRef.current >= 320) {
+        tickRef.current?.();
+      }
     });
     return () => {
       setMeditationPlaybackListener(null);
@@ -229,6 +242,10 @@ export default function ActiveMeditationSessionScreen() {
     ) {
       hasStartedAudioRef.current = true;
       justStartedAudioCommitRef.current = true;
+      if (!hasSavedRecentRef.current) {
+        hasSavedRecentRef.current = true;
+        void saveRecentSession(meditation.id, "meditate");
+      }
       setGuidedVoiceMuted(isMutedRef.current);
       // Authentic acoustic Tibetan singing bowl signals practitioner to close eyes
       if (!isMutedRef.current) {
@@ -237,11 +254,12 @@ export default function ActiveMeditationSessionScreen() {
           soundscape: selectedSoundscape,
           targetVolume:
             selectedSoundscape === "silent" ? 0 : MEDITATION_AUDIO_LEVELS.BASELINE,
-          // In guided sessions, settle softly into the quiet vocal bed by ~2.8s (well before
-          // cue #1 speaks at 0:05) so background sound never swells right before the voice enters.
-          fadeInMs: useGuidedVoice ? 2800 : 4500,
+          // In guided sessions, settle softly into the quiet vocal bed by ~3.4s (well before
+          // cue #1 speaks at 0:06) so background sound never swells right before the voice enters.
+          fadeInMs: useGuidedVoice ? 3400 : 4500,
           sessionTitle: meditation.name,
           initiallyDucked: useGuidedVoice && selectedSoundscape !== "silent",
+          useAudioFocus,
         });
       } else {
         stopZenMeditationSoundscapeImmediately();
@@ -252,8 +270,10 @@ export default function ActiveMeditationSessionScreen() {
     isPaused,
     isCompleted,
     selectedSoundscape,
+    meditation.id,
     meditation.name,
     useGuidedVoice,
+    useAudioFocus,
   ]);
 
   // Unified pause/resume synchronization across UI buttons, lockscreen, BT headsets & phone calls
@@ -294,11 +314,12 @@ export default function ActiveMeditationSessionScreen() {
             sessionTitle: meditation.name,
             initiallyDucked:
               isGuidedVoiceCurrentlySpeaking() && selectedSoundscape !== "silent",
+            useAudioFocus,
           });
         }
       }
     }
-  }, [isPaused, isPrepping, isCompleted, isMuted, selectedSoundscape, meditation.name]);
+  }, [isPaused, isPrepping, isCompleted, isMuted, selectedSoundscape, meditation.name, useAudioFocus]);
 
   // Unified mute synchronization (safe against toggling while prepping or paused)
   const prevMutedRef = useRef(isMuted);
@@ -323,9 +344,10 @@ export default function ActiveMeditationSessionScreen() {
         sessionTitle: meditation.name,
         initiallyDucked:
           isGuidedVoiceCurrentlySpeaking() && selectedSoundscape !== "silent",
+        useAudioFocus,
       });
     }
-  }, [isMuted, isPrepping, isPaused, isCompleted, selectedSoundscape, meditation.name]);
+  }, [isMuted, isPrepping, isPaused, isCompleted, selectedSoundscape, meditation.name, useAudioFocus]);
 
   // Continuous 3s expansive swell on the prep disk (single silky curve across pause/resume)
   useEffect(() => {
@@ -340,7 +362,7 @@ export default function ActiveMeditationSessionScreen() {
       return;
     }
 
-    const remainingPrepMs = Math.max(400, prepCountRef.current * 1000);
+    const remainingPrepMs = Math.max(400, 3000 - prepAccumulatedMsRef.current);
     if (prepScale.value < 1.005) {
       prepScale.value = 1;
     }
@@ -457,7 +479,15 @@ export default function ActiveMeditationSessionScreen() {
 
   // Trigger scheduled modular guided voice cues & sync halo text when screen is active
   useEffect(() => {
-    if (!useGuidedVoice || isPrepping || isPaused || isCompleted) return;
+    if (
+      !useGuidedVoice ||
+      isPrepping ||
+      isPaused ||
+      isCompleted ||
+      elapsedSeconds >= totalSessionSeconds - 8
+    ) {
+      return;
+    }
 
     const nextIdx = lastTriggeredCueIdxRef.current + 1;
     const cue = voiceSchedule[nextIdx];
@@ -470,6 +500,7 @@ export default function ActiveMeditationSessionScreen() {
     isPaused,
     isCompleted,
     elapsedSeconds,
+    totalSessionSeconds,
     voiceSchedule,
     triggerVoiceCue,
   ]);
@@ -557,6 +588,7 @@ export default function ActiveMeditationSessionScreen() {
 
     // 4. Wall-clock interval polling (keeps UI state synchronized and catches up on wake)
     const tick = () => {
+      lastTickRunMsRef.current = Date.now();
       const totalMs = accumulatedMsRef.current + (Date.now() - runStartedAt);
       const nextSeconds = Math.floor(totalMs / 1000);
 
@@ -583,13 +615,15 @@ export default function ActiveMeditationSessionScreen() {
             duckZenMeditationSoundscape(MEDITATION_AUDIO_LEVELS.DUCKED, 1400);
           }
         }
-        if (
-          latestDueIdx > lastTriggeredCueIdxRef.current &&
-          nextSeconds < totalSessionSeconds - 8
-        ) {
-          // If multiple cues passed during sleep, advance pointer to only play the latest relevant cue
-          lastTriggeredCueIdxRef.current = latestDueIdx - 1;
-          triggerVoiceCue(latestDueIdx);
+        if (latestDueIdx > lastTriggeredCueIdxRef.current) {
+          if (nextSeconds < totalSessionSeconds - 8) {
+            // If multiple cues passed during sleep, advance pointer to only play the latest relevant cue
+            lastTriggeredCueIdxRef.current = latestDueIdx - 1;
+            triggerVoiceCue(latestDueIdx);
+          } else {
+            // Past cutoff window: skip missed cues cleanly so they never collide with the closing bell
+            lastTriggeredCueIdxRef.current = latestDueIdx;
+          }
         }
       }
 
@@ -641,6 +675,14 @@ export default function ActiveMeditationSessionScreen() {
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
       if (nextState === "active") {
+        if (
+          prepCountRef.current > 0 &&
+          isPausedRef.current &&
+          !isCompletedRef.current &&
+          !showExitConfirmRef.current
+        ) {
+          setShowExitConfirm(true);
+        }
         prepTickRef.current?.();
         tickRef.current?.();
       }
@@ -913,7 +955,9 @@ export default function ActiveMeditationSessionScreen() {
           </View>
         ) : (
           <MeditationHalo
-            currentPrompt="Rest in quiet stillness"
+            currentPrompt={
+              elapsedSeconds < 10 ? "Close your eyes" : "Rest in stillness"
+            }
             secondsLeft={Math.max(0, totalSessionSeconds - elapsedSeconds)}
             isPaused={isPaused}
             isMinimal={!isGuided}
@@ -927,8 +971,6 @@ export default function ActiveMeditationSessionScreen() {
         style={{ paddingBottom: Math.max(insets.bottom + 14, 28) }}
       >
         <SessionScrubber
-          elapsedSeconds={elapsedSeconds}
-          totalSeconds={totalSessionSeconds}
           isPaused={isPaused}
           onTogglePause={handleTogglePause}
           disabled={isPrepping}

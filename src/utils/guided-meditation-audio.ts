@@ -1,6 +1,6 @@
 import { AudioPlayer, createAudioPlayer, type AudioSource } from 'expo-audio';
 
-import { configureAudioMode, isAudioModeConfigured } from './zen-chime';
+import { configureAudioMode, isAudioModeConfigured, preloadAudioAsset } from './zen-chime';
 
 /**
  * Modular Guided Meditation Voice Engine (5, 10, 15, 20 min)
@@ -523,7 +523,7 @@ const YOGA_NIDRA_OPENING_CAPS: Record<string, number> = {
  *
  * Bell & voice choreography:
  * - 0:00: Warm opening singing bowl blooms cleanly in open space
- * - 0:05: Guided voice enters softly once the opening bowl settles
+ * - 0:06: Guided voice enters softly once the opening bowl settles
  * - totalSeconds - 8s: Closing voice finishes cleanly
  * - totalSeconds - 5s: Warm closing singing bowl rings as Zen Music fades out
  * - totalSeconds: Session completes peacefully
@@ -580,7 +580,7 @@ export function buildGuidedSchedule(
       ? Math.max(10, durationMinutes)
       : Math.max(1, durationMinutes);
   const totalSeconds = Math.max(60, Math.round(effectiveMinutes * 60));
-  const leadInSeconds = 5;
+  const leadInSeconds = 6;
   const closingPadSeconds = 8;
 
   const totalSpeechSec = sequence.reduce(
@@ -664,11 +664,16 @@ let preloadedVoiceAsset: AudioSource | null = null;
 let voiceStatusSub: { remove: () => void } | null = null;
 let finishSafetyTimer: ReturnType<typeof setTimeout> | null = null;
 let voiceFadeTimer: ReturnType<typeof setInterval> | null = null;
+let voiceFadeGen = 0;
 let isVoiceSpeaking = false;
 let isVoicePaused = false;
 let isVoiceMuted = false;
+let activeCueSpec: ScheduledVoiceCue | null = null;
+let cueAudioStarted = false;
+let activeStartCallback: (() => void) | null = null;
 let activeFinishCallback: (() => void) | null = null;
 let remainingClipMs = 0;
+let cueBaseElapsedMs = 0;
 let clipStartedAtMs = 0;
 let clipReplacedAtMs = 0;
 let clipGeneration = 0;
@@ -695,6 +700,7 @@ function disposeVoicePlayer(player: AudioPlayer | null) {
 }
 
 function clearVoiceFade() {
+  voiceFadeGen += 1;
   if (voiceFadeTimer) {
     clearInterval(voiceFadeTimer);
     voiceFadeTimer = null;
@@ -705,10 +711,14 @@ function fadeVoiceVolume(
   toVolume: number,
   durationMs = 160,
   waitForPlayback = false,
+  onComplete?: () => void,
 ) {
   clearVoiceFade();
   const player = voicePlayer;
-  if (!player) return;
+  if (!player) {
+    onComplete?.();
+    return;
+  }
   const clampedTo = Math.max(0, Math.min(1, toVolume));
   let startVol = clampedTo;
   try {
@@ -722,35 +732,42 @@ function fadeVoiceVolume(
     } catch {
       // ignore
     }
+    onComplete?.();
     return;
   }
 
-  let isAlreadyPlaying = false;
-  if (waitForPlayback) {
-    try {
-      isAlreadyPlaying = !!player.playing;
-    } catch {
-      isAlreadyPlaying = false;
-    }
-  }
-
-  let hasStarted = !waitForPlayback || isAlreadyPlaying;
-  let settleHoldDone = hasStarted;
+  let hasStarted = !waitForPlayback;
+  let settleHoldDone = !waitForPlayback;
+  let settleHoldTicks = 0;
+  const requiredSettleTicks = waitForPlayback ? 4 : 0; // ~80ms silent AudioTrack warm-up before climbing
   let waitTicks = 0;
-  const maxWaitTicks = 18; // Up to ~360ms buffer wait after cold start or replace()
+  const maxWaitTicks = 45; // Up to ~900ms buffer wait after cold start or replace()
   let startedAt = Date.now();
-  const myGen = clipGeneration;
+  const myClipGen = clipGeneration;
+  const myFadeGen = voiceFadeGen;
 
   voiceFadeTimer = setInterval(() => {
-    if (myGen !== clipGeneration || player !== voicePlayer || isVoicePaused) {
-      clearVoiceFade();
+    if (
+      myFadeGen !== voiceFadeGen ||
+      myClipGen !== clipGeneration ||
+      player !== voicePlayer
+    ) {
+      if (myFadeGen === voiceFadeGen) {
+        clearVoiceFade();
+      }
       return;
     }
 
     if (!hasStarted) {
       if (player.playing || waitTicks >= maxWaitTicks) {
         hasStarted = true;
-        // Let ExoPlayer emit at least 1 silent frame at 0.000 before climbing
+        settleHoldTicks = 1;
+        // Let ExoPlayer/AudioTrack emit silent warmup frames at 0.000 before climbing
+        try {
+          player.volume = startVol;
+        } catch {
+          clearVoiceFade();
+        }
         return;
       }
       waitTicks += 1;
@@ -763,6 +780,15 @@ function fadeVoiceVolume(
     }
 
     if (!settleHoldDone) {
+      if (settleHoldTicks < requiredSettleTicks) {
+        settleHoldTicks += 1;
+        try {
+          player.volume = startVol;
+        } catch {
+          clearVoiceFade();
+        }
+        return;
+      }
       settleHoldDone = true;
       startedAt = Date.now();
     }
@@ -778,6 +804,7 @@ function fadeVoiceVolume(
     }
     if (p >= 1) {
       clearVoiceFade();
+      onComplete?.();
     }
   }, 20);
 }
@@ -805,7 +832,11 @@ function completeCurrentClip() {
   const wasSpeaking = isVoiceSpeaking;
   isVoiceSpeaking = false;
   isVoicePaused = false;
+  cueAudioStarted = false;
+  activeCueSpec = null;
+  activeStartCallback = null;
   remainingClipMs = 0;
+  cueBaseElapsedMs = 0;
   const cb = activeFinishCallback;
   activeFinishCallback = null;
   if (wasSpeaking && cb) {
@@ -822,12 +853,18 @@ export function prepareGuidedVoice(
   isVoiceMuted = muted;
   isVoicePaused = false;
   isVoiceSpeaking = false;
+  cueAudioStarted = false;
+  activeCueSpec = null;
+  activeStartCallback = null;
   activeFinishCallback = null;
+  cueBaseElapsedMs = 0;
+  remainingClipMs = 0;
   preloadedVoiceAsset = null;
   clearVoiceFade();
   clearVoiceTimer();
 
-  if (firstCueAsset) {
+  if (firstCueAsset && !muted) {
+    preloadAudioAsset(firstCueAsset);
     try {
       if (!voicePlayer) {
         voicePlayer = createAudioPlayer(firstCueAsset, {
@@ -849,6 +886,105 @@ export function prepareGuidedVoice(
   return voiceOwnerToken;
 }
 
+function attachVoiceStatusListener(player: AudioPlayer) {
+  if (voiceStatusSub) return;
+  try {
+    voiceStatusSub = player.addListener('playbackStatusUpdate', (status) => {
+      // Ignore any stale finish event emitted right after replacing sources
+      if (
+        !isVoiceSpeaking ||
+        isVoicePaused ||
+        isVoiceMuted ||
+        !cueAudioStarted ||
+        Date.now() - clipReplacedAtMs < 1200
+      ) {
+        return;
+      }
+      if (status.didJustFinish) {
+        completeCurrentClip();
+      }
+    });
+  } catch {
+    // Safety timer handles finish if listener is unavailable
+  }
+}
+
+function startCueAudioAtOffset(
+  cue: ScheduledVoiceCue,
+  myGen: number,
+  offsetSec = 0,
+) {
+  const beginPlay = () => {
+    try {
+      if (
+        myGen !== clipGeneration ||
+        !isVoiceSpeaking ||
+        isVoicePaused ||
+        isVoiceMuted
+      ) {
+        return;
+      }
+      clipReplacedAtMs = Date.now();
+      const isPreloadedTarget = !!voicePlayer && preloadedVoiceAsset === cue.asset;
+      preloadedVoiceAsset = null;
+
+      const clampedOffset = Math.max(0, offsetSec);
+      if (!voicePlayer) {
+        voicePlayer = createAudioPlayer(cue.asset, {
+          keepAudioSessionActive: true,
+          updateInterval: 250,
+        });
+        voicePlayer.loop = false;
+      } else if (isPreloadedTarget) {
+        voicePlayer.pause();
+        voicePlayer.loop = false;
+        if (clampedOffset <= 0.25) {
+          try {
+            if (voicePlayer.currentTime > 0.05) {
+              void voicePlayer.seekTo(0).catch(() => {});
+            }
+          } catch {
+            // Ignore seek errors before player finishes loading
+          }
+        }
+      } else {
+        voicePlayer.pause();
+        voicePlayer.replace(cue.asset);
+        voicePlayer.loop = false;
+      }
+
+      attachVoiceStatusListener(voicePlayer);
+      clearVoiceFade();
+      voicePlayer.volume = 0;
+
+      if (clampedOffset > 0.25 && clampedOffset < cue.durationSec - 0.4) {
+        try {
+          void voicePlayer.seekTo(clampedOffset).catch(() => {});
+        } catch {
+          // ignore seek error before load
+        }
+      }
+
+      cueAudioStarted = true;
+      voicePlayer.play();
+      fadeVoiceVolume(GUIDED_VOICE_GAIN, clampedOffset <= 0.25 ? 240 : 160, true);
+      const startCb = activeStartCallback;
+      activeStartCallback = null;
+      startCb?.();
+    } catch {
+      if (myGen === clipGeneration) {
+        completeCurrentClip();
+      }
+    }
+  };
+
+  if (isAudioModeConfigured('doNotMix')) {
+    beginPlay();
+  } else {
+    void configureAudioMode('doNotMix').then(beginPlay);
+  }
+}
+
 export function playGuidedVoiceCue(
   cue: ScheduledVoiceCue,
   options?: {
@@ -865,89 +1001,30 @@ export function playGuidedVoiceCue(
     // Reuse a single persistent AudioPlayer with keepAudioSessionActive so
     // switching voice clips never interrupts or deactivates the ambient soundscape.
     clearVoiceTimer();
+    clearVoiceFade();
     const myGen = ++clipGeneration;
     isVoiceSpeaking = true;
     isVoicePaused = false;
+    activeCueSpec = cue;
+    cueAudioStarted = false;
+    cueBaseElapsedMs = 0;
+    clipStartedAtMs = Date.now();
+    activeStartCallback = options?.onStart ?? null;
     activeFinishCallback = options?.onFinish ?? null;
     remainingClipMs = Math.ceil((cue.durationSec + 0.8) * 1000);
 
-    const startCuePlayback = () => {
-      try {
-        if (myGen !== clipGeneration || !isVoiceSpeaking || isVoicePaused) {
-          return;
-        }
-        clipReplacedAtMs = Date.now();
-        clipStartedAtMs = clipReplacedAtMs;
-
-        const isPreloadedTarget = !!voicePlayer && preloadedVoiceAsset === cue.asset;
-        preloadedVoiceAsset = null;
-
-        if (!voicePlayer) {
-          voicePlayer = createAudioPlayer(cue.asset, {
-            keepAudioSessionActive: true,
-            updateInterval: 250,
-          });
-          voicePlayer.loop = false;
-        } else if (isPreloadedTarget) {
-          voicePlayer.pause();
-          voicePlayer.loop = false;
-          try {
-            if (voicePlayer.currentTime > 0.05) {
-              void voicePlayer.seekTo(0).catch(() => {});
-            }
-          } catch {
-            // Ignore seek errors before player finishes loading
-          }
-        } else {
-          voicePlayer.pause();
-          voicePlayer.replace(cue.asset);
-          voicePlayer.loop = false;
-        }
-
-        if (!voiceStatusSub) {
-          try {
-            voiceStatusSub = voicePlayer.addListener('playbackStatusUpdate', (status) => {
-              // Ignore any stale finish event emitted right after replacing sources
-              if (!isVoiceSpeaking || isVoicePaused || Date.now() - clipReplacedAtMs < 1200) {
-                return;
-              }
-              if (status.didJustFinish) {
-                completeCurrentClip();
-              }
-            });
-          } catch {
-            // Safety timer handles finish if listener is unavailable
-          }
-        }
-
-        clearVoiceFade();
-        voicePlayer.volume = 0;
-
-        clearVoiceTimer();
-        finishSafetyTimer = setTimeout(() => {
-          if (myGen === clipGeneration) {
-            completeCurrentClip();
-          }
-        }, remainingClipMs);
-
-        voicePlayer.play();
-
-        if (!isVoiceMuted) {
-          fadeVoiceVolume(GUIDED_VOICE_GAIN, 80, true);
-          options?.onStart?.();
-        }
-      } catch {
-        if (myGen === clipGeneration) {
-          completeCurrentClip();
-        }
+    finishSafetyTimer = setTimeout(() => {
+      if (myGen === clipGeneration) {
+        completeCurrentClip();
       }
-    };
+    }, remainingClipMs);
 
-    if (isAudioModeConfigured()) {
-      startCuePlayback();
-    } else {
-      void configureAudioMode().then(startCuePlayback);
+    // Avoid decoding MP3s or grabbing audio focus while muted; unmuting resumes at live offset.
+    if (isVoiceMuted) {
+      return;
     }
+
+    startCueAudioAtOffset(cue, myGen, 0);
   } catch {
     completeCurrentClip();
   }
@@ -958,10 +1035,30 @@ export function pauseGuidedVoice() {
   isVoicePaused = true;
   clearVoiceFade();
   clearVoiceTimer();
-  const elapsed = Date.now() - clipStartedAtMs;
+  const elapsed = Math.max(0, Date.now() - clipStartedAtMs);
+  cueBaseElapsedMs += elapsed;
   remainingClipMs = Math.max(500, remainingClipMs - elapsed);
+  if (!voicePlayer || !cueAudioStarted) {
+    return;
+  }
   try {
-    voicePlayer?.pause();
+    const currentVol = typeof voicePlayer.volume === 'number' ? voicePlayer.volume : 0;
+    if (isVoiceMuted || !voicePlayer.playing || currentVol < 0.01) {
+      voicePlayer.volume = 0;
+      voicePlayer.pause();
+      return;
+    }
+    fadeVoiceVolume(0, 140, false, () => {
+      if (!isVoicePaused) return;
+      try {
+        if (voicePlayer) {
+          voicePlayer.volume = 0;
+          voicePlayer.pause();
+        }
+      } catch {
+        // ignore
+      }
+    });
   } catch {
     // ignore
   }
@@ -978,14 +1075,23 @@ export function resumeGuidedVoice() {
       completeCurrentClip();
     }
   }, remainingClipMs);
+
+  if (isVoiceMuted || !activeCueSpec) {
+    return;
+  }
+  if (!cueAudioStarted) {
+    startCueAudioAtOffset(activeCueSpec, myGen, cueBaseElapsedMs / 1000);
+    return;
+  }
   try {
     if (voicePlayer) {
       clearVoiceFade();
-      voicePlayer.volume = 0;
-      voicePlayer.play();
-      if (!isVoiceMuted) {
-        fadeVoiceVolume(GUIDED_VOICE_GAIN, 80, true);
+      const alreadyPlaying = !!voicePlayer.playing;
+      if (!alreadyPlaying) {
+        voicePlayer.volume = 0;
+        voicePlayer.play();
       }
+      fadeVoiceVolume(GUIDED_VOICE_GAIN, 160, !alreadyPlaying);
     }
   } catch {
     // ignore
@@ -994,13 +1100,43 @@ export function resumeGuidedVoice() {
 
 export function setGuidedVoiceMuted(muted: boolean) {
   isVoiceMuted = muted;
+  clearVoiceFade();
   try {
-    if (voicePlayer) {
-      if (isVoiceSpeaking && !isVoicePaused) {
-        fadeVoiceVolume(muted ? 0 : GUIDED_VOICE_GAIN, 160);
+    if (muted) {
+      if (!voicePlayer) return;
+      const currentVol = typeof voicePlayer.volume === 'number' ? voicePlayer.volume : 0;
+      if (isVoiceSpeaking && !isVoicePaused && voicePlayer.playing && currentVol >= 0.01) {
+        fadeVoiceVolume(0, 140, false, () => {
+          if (!isVoiceMuted && !isVoicePaused) return;
+          try {
+            if (voicePlayer) {
+              voicePlayer.volume = 0;
+              voicePlayer.pause();
+            }
+          } catch {
+            // ignore
+          }
+        });
       } else {
-        clearVoiceFade();
         voicePlayer.volume = 0;
+        voicePlayer.pause();
+      }
+      return;
+    }
+
+    if (isVoiceSpeaking && !isVoicePaused && activeCueSpec) {
+      const myGen = clipGeneration;
+      if (!cueAudioStarted) {
+        const liveElapsedSec =
+          (cueBaseElapsedMs + Math.max(0, Date.now() - clipStartedAtMs)) / 1000;
+        startCueAudioAtOffset(activeCueSpec, myGen, liveElapsedSec);
+      } else if (voicePlayer) {
+        const alreadyPlaying = !!voicePlayer.playing;
+        if (!alreadyPlaying) {
+          voicePlayer.volume = 0;
+          voicePlayer.play();
+        }
+        fadeVoiceVolume(GUIDED_VOICE_GAIN, 160, !alreadyPlaying);
       }
     }
   } catch {
@@ -1022,8 +1158,12 @@ export function stopGuidedVoiceImmediately(ownerToken?: number) {
   detachVoiceListener();
   isVoiceSpeaking = false;
   isVoicePaused = false;
+  cueAudioStarted = false;
+  activeCueSpec = null;
+  activeStartCallback = null;
   activeFinishCallback = null;
   remainingClipMs = 0;
+  cueBaseElapsedMs = 0;
   preloadedVoiceAsset = null;
   try {
     if (voicePlayer) {

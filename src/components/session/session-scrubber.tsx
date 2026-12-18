@@ -6,8 +6,8 @@ import { Text } from "@/components/ui/text";
 import { useHaptics } from "@/hooks/use-haptics";
 
 export type SessionScrubberProps = {
-  elapsedSeconds: number;
-  totalSeconds: number;
+  elapsedSeconds?: number;
+  totalSeconds?: number;
   isPaused: boolean;
   onTogglePause: () => void;
   onFinish?: () => void;
@@ -29,6 +29,8 @@ export function SessionScrubber({
   return (
     <View
       className={`w-full items-center justify-center ${className}`}
+      importantForAccessibility={disabled ? "no-hide-descendants" : "auto"}
+      accessibilityElementsHidden={disabled}
       style={disabled ? { opacity: 0, pointerEvents: "none" } : undefined}
     >
       {/* Centered Frosted Play / Pause Button */}

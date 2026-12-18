@@ -13,6 +13,7 @@ export type RecentPracticeCardProps = {
   recent: RecentSessionItem;
   savedTiming?: SavedPracticeTiming | null;
   isNewUser: boolean;
+  loading?: boolean;
   onPressSession: (url: string) => void;
   cardPadV?: number;
 };
@@ -21,6 +22,7 @@ export function RecentPracticeCard({
   recent,
   savedTiming,
   isNewUser,
+  loading = false,
   onPressSession,
   cardPadV = 14,
 }: RecentPracticeCardProps) {
@@ -56,7 +58,12 @@ export function RecentPracticeCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${isNewUser ? 'Quick reset' : 'Recent practice'}: ${title}, ${categoryLabel}, ${durationA11y}. Tap to view and ${isNewUser ? 'start' : 'continue'} practice.`}
+      accessibilityLabel={
+        loading
+          ? 'Loading recent practice'
+          : `${isNewUser ? 'Quick reset' : 'Recent practice'}: ${title}, ${categoryLabel}, ${durationA11y}. Tap to view and ${isNewUser ? 'start' : 'continue'} practice.`
+      }
+      disabled={loading}
       onPress={handlePress}
       className="active:scale-[0.985]">
       <Card
@@ -76,7 +83,8 @@ export function RecentPracticeCard({
         }}>
         <View
           pointerEvents="none"
-          className="flex-row items-center justify-between">
+          className="flex-row items-center justify-between"
+          style={{ opacity: loading ? 0 : 1 }}>
           {/* Left: Botanical Emblem + Title & Meta */}
           <View className="flex-row items-center flex-1 pr-2.5">
             <Badge color={badgeColor} size={44} className="mr-3">

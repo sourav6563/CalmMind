@@ -172,7 +172,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const haptics = useHaptics();
-  const { recent, savedTiming, isNewUser, refresh } = useRecentSession();
+  const { recent, savedTiming, isNewUser, loading, refresh } = useRecentSession();
   const [greeting, setGreeting] = useState(() => getGreeting());
   const syncGreeting = useCallback(() => {
     const next = getGreeting();
@@ -395,6 +395,7 @@ export default function HomeScreen() {
             recent={recent}
             savedTiming={savedTiming}
             isNewUser={isNewUser}
+            loading={loading}
             onPressSession={handleStartSession}
             cardPadV={m.recentPadV}
           />

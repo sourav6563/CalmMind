@@ -119,6 +119,9 @@ export default function ActiveBreatheSessionScreen() {
   }, [isCompleted]);
   const breathOwnerRef = useRef(0);
   const elapsedMsRef = useRef(0);
+  const prepAccumulatedMsRef = useRef(0);
+  const hasSavedRecentRef = useRef(false);
+  const pausedByBackgroundRef = useRef(false);
   const hasStartedBreathscapeRef = useRef(false);
   const justStartedAudioCommitRef = useRef(false);
   const lastModulatedPhaseRef = useRef<{ cycle: number; phaseIndex: number }>({
@@ -132,15 +135,19 @@ export default function ActiveBreatheSessionScreen() {
   const numberOpacity = useSharedValue(1);
 
   useEffect(() => {
-    void saveRecentSession(technique.id, "breathe");
-    const owner = prepareZenBreathscape({ isMuted: isSoundMutedRef.current });
+    const owner = prepareZenBreathscape({
+      isMuted: isSoundMutedRef.current,
+      sessionTitle: technique.name,
+    });
     breathOwnerRef.current = owner;
     elapsedMsRef.current = 0;
+    prepAccumulatedMsRef.current = 0;
+    hasSavedRecentRef.current = false;
     return () => {
       stopZenBreathscapeImmediately(owner);
       releaseZenBreathscape(owner);
     };
-  }, [technique.id]);
+  }, [technique.id, technique.name]);
 
   // Keep silent audio pre-roll aligned with pause/mute state during the 3s countdown
   useEffect(() => {
@@ -169,7 +176,7 @@ export default function ActiveBreatheSessionScreen() {
       }
       // Breathing relies on the visual rAF pacer; refuse remote resume while confirmation dialog is open or app is backgrounded
       if (isPlaying && (showExitConfirmRef.current || AppState.currentState !== "active")) {
-        pauseZenBreathscape();
+        pauseZenBreathscape({ immediate: true, hideLockScreen: true });
         return;
       }
       setIsPaused((prev) => {
@@ -192,6 +199,10 @@ export default function ActiveBreatheSessionScreen() {
     ) {
       hasStartedBreathscapeRef.current = true;
       justStartedAudioCommitRef.current = true;
+      if (!hasSavedRecentRef.current) {
+        hasSavedRecentRef.current = true;
+        void saveRecentSession(technique.id, "breathe");
+      }
       lastModulatedPhaseRef.current = { cycle: 1, phaseIndex: 0 };
       const nextAfterFirst = technique.phases[1];
       startZenBreathscape({
@@ -200,9 +211,10 @@ export default function ActiveBreatheSessionScreen() {
         isPartialInhale:
           !!technique.phases[0]?.label.toLowerCase().includes("inhale") &&
           !!nextAfterFirst?.label.includes("+"),
+        sessionTitle: technique.name,
       });
     }
-  }, [isPrepping, isPaused, isCompleted, isSoundMuted, technique.phases]);
+  }, [isPrepping, isPaused, isCompleted, isSoundMuted, technique.phases, technique.id, technique.name]);
 
   // Sync mute state with ambient engine (only when user actively toggles mute during session)
   const prevMutedRef = useRef(isSoundMuted);
@@ -220,6 +232,7 @@ export default function ActiveBreatheSessionScreen() {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {
       if (nextState === "background" && !isCompleted) {
+        pausedByBackgroundRef.current = true;
         setIsPaused(true);
         // Play/Pause button is hidden during 3s prep countdown, so reveal Resume dialog if backgrounded early
         if (isPrepping) {
@@ -243,7 +256,7 @@ export default function ActiveBreatheSessionScreen() {
       return;
     }
 
-    const remainingPrepMs = Math.max(400, prepCountRef.current * 1000);
+    const remainingPrepMs = Math.max(400, 3000 - prepAccumulatedMsRef.current);
     if (prepScale.value < 1.005) {
       prepScale.value = 1;
     }
@@ -253,28 +266,51 @@ export default function ActiveBreatheSessionScreen() {
     });
   }, [isPrepping, isPaused, prepScale, reduceMotion]);
 
-  // Settling countdown (3 -> 2 -> 1 -> start) with soft digit cross-dissolve
+  // Settling countdown digit cross-dissolve (3 -> 2 -> 1)
   useEffect(() => {
     if (!isPrepping || isPaused) return;
 
-    if (!reduceMotion) {
-      cancelAnimation(numberOpacity);
-      numberOpacity.value = 0.35;
-      numberOpacity.value = withTiming(1, {
-        duration: 500,
-        easing: Easing.out(Easing.cubic),
-      });
-    } else {
+    if (reduceMotion) {
       cancelAnimation(numberOpacity);
       numberOpacity.value = 1;
+      return;
     }
 
-    const timer = setTimeout(() => {
-      setPrepCount((prev) => Math.max(0, prev - 1));
-    }, 1000);
-
-    return () => clearTimeout(timer);
+    cancelAnimation(numberOpacity);
+    numberOpacity.value = 0.35;
+    numberOpacity.value = withTiming(1, {
+      duration: 500,
+      easing: Easing.out(Easing.cubic),
+    });
   }, [isPrepping, prepCount, numberOpacity, isPaused, reduceMotion]);
+
+  // Drift-free 3s wall-clock prep countdown (never resets partial seconds across pause/resume)
+  useEffect(() => {
+    if (!isPrepping || isPaused) return;
+
+    const runStartedAt = Date.now();
+    let finishedPrep = false;
+
+    const interval = setInterval(() => {
+      if (finishedPrep) return;
+      const totalPrepMs = prepAccumulatedMsRef.current + (Date.now() - runStartedAt);
+      const nextCount = Math.max(0, 3 - Math.floor(totalPrepMs / 1000));
+      if (nextCount === 0) {
+        finishedPrep = true;
+        clearInterval(interval);
+        setPrepCount(0);
+        return;
+      }
+      setPrepCount((prev) => (prev === nextCount ? prev : nextCount));
+    }, 100);
+
+    return () => {
+      clearInterval(interval);
+      if (!finishedPrep) {
+        prepAccumulatedMsRef.current += Date.now() - runStartedAt;
+      }
+    };
+  }, [isPrepping, isPaused]);
 
   useEffect(() => {
     return () => {
@@ -370,10 +406,10 @@ export default function ActiveBreatheSessionScreen() {
   ]);
 
   // Pause / resume ambient soundscape with session controls (only on pause state transition)
-  const phaseSecondsLeftRef = useRef(phaseState.secondsLeft);
+  const getRemainingPhaseMsRef = useRef(phaseState.getRemainingMs);
   useEffect(() => {
-    phaseSecondsLeftRef.current = phaseState.secondsLeft;
-  }, [phaseState.secondsLeft]);
+    getRemainingPhaseMsRef.current = phaseState.getRemainingMs;
+  }, [phaseState.getRemainingMs]);
 
   const prevPausedRef = useRef(isPaused);
   useEffect(() => {
@@ -391,9 +427,16 @@ export default function ActiveBreatheSessionScreen() {
     prevPausedRef.current = isPaused;
 
     if (isPaused) {
-      pauseZenBreathscape();
+      const fromBackground =
+        pausedByBackgroundRef.current || AppState.currentState !== "active";
+      pausedByBackgroundRef.current = false;
+      pauseZenBreathscape({
+        immediate: fromBackground,
+        hideLockScreen: fromBackground,
+      });
     } else {
-      resumeZenBreathscape({ remainingSeconds: phaseSecondsLeftRef.current });
+      pausedByBackgroundRef.current = false;
+      resumeZenBreathscape({ remainingMs: getRemainingPhaseMsRef.current() });
     }
   }, [isPaused, isPrepping, isCompleted]);
 
@@ -736,10 +779,6 @@ export default function ActiveBreatheSessionScreen() {
         style={{ paddingBottom: Math.max(insets.bottom + 14, 28) }}
       >
         <SessionScrubber
-          elapsedSeconds={elapsedSeconds}
-          totalSeconds={
-            targetCycles > 0 ? totalSessionSeconds : Math.max(elapsedSeconds, 1)
-          }
           isPaused={isPaused}
           onTogglePause={handleTogglePause}
           onFinish={isOpenFlowComplete ? handleFinishOpenFlow : undefined}

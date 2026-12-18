@@ -26,7 +26,7 @@ function formatCountdown(totalSec: number): string {
 }
 
 export function MeditationHalo({
-  currentPrompt = 'Rest in quiet stillness',
+  currentPrompt = 'Rest in stillness',
   isPaused = false,
   secondsLeft,
   isMinimal = false,
@@ -210,7 +210,7 @@ export function MeditationHalo({
             }}
             numberOfLines={2}
             ellipsizeMode="tail">
-            {((reduceMotion ? currentPrompt : displayedPrompt)?.trim()) || 'Rest in quiet stillness'}
+            {((reduceMotion ? currentPrompt : displayedPrompt)?.trim()) || 'Rest in stillness'}
           </Text>
         </Animated.View>
 

@@ -78,8 +78,13 @@ export default function BreatheDetailScreen() {
           tagline={technique.tagline}
           compact={isCompactHeight}
           onBack={() => {
+            if (!canNavigate()) return;
             haptics.tick();
-            router.back();
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/breathe");
+            }
           }}
         />
 

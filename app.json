@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.sourav.calmmind",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#F8F3E4",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -29,7 +29,6 @@
         "android.permission.WAKE_LOCK",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-        "android.permission.POST_NOTIFICATIONS",
         "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
       "blockedPermissions": [

@@ -249,7 +249,8 @@ export const TECHNIQUES: Technique[] = [
       "Follow the circle: breathe in one side, then switch to breathe out the other",
       "Keep every breath light, quiet, and unforced",
     ],
-    handHint: "Right thumb closes right nostril · Ring finger closes left nostril.",
+    handHint:
+      "Right thumb closes right nostril · Ring finger closes left nostril.",
   },
   // Compatibility alias for coherent
   {
