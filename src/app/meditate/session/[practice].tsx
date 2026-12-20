@@ -33,12 +33,14 @@ import {
   resumeGuidedVoice,
   setGuidedVoiceMuted,
   stopGuidedVoiceImmediately,
+  tickActiveVoiceFade,
 } from "@/utils/guided-meditation-audio";
 import { safeActivateKeepAwake, safeDeactivateKeepAwake } from "@/utils/keep-awake";
 import { saveRecentSession } from "@/utils/recent-sessions";
 import {
   duckZenMeditationSoundscape,
   fadeOutZenMeditationSoundscape,
+  getZenMeditationNativePlaying,
   isZenMeditationSoundscapeActive,
   MEDITATION_AUDIO_LEVELS,
   muteZenMeditationSoundscape,
@@ -53,6 +55,7 @@ import {
   startZenMeditationSoundscape,
   stopSingingBowl,
   stopZenMeditationSoundscapeImmediately,
+  tickActiveMeditationFade,
   unduckZenMeditationSoundscape,
   type SoundscapeId,
 } from "@/utils/zen-chime";
@@ -132,6 +135,7 @@ export default function ActiveMeditationSessionScreen() {
   const voiceOwnerRef = useRef(0);
   const hasStartedAudioRef = useRef(false);
   const justStartedAudioCommitRef = useRef(false);
+  const remotePausedTargetRef = useRef<boolean | null>(null);
   const hasPlayedClosingBellRef = useRef(false);
   const prepAccumulatedMsRef = useRef(0);
   const prepTickRef = useRef<(() => void) | null>(null);
@@ -202,25 +206,57 @@ export default function ActiveMeditationSessionScreen() {
   // Synchronize remote media controls & native playback heartbeat (keeps voice cues/bells on-time with screen off)
   useEffect(() => {
     setMeditationPlaybackListener((isPlaying) => {
-      if (isCompletedRef.current) {
-        return;
-      }
-      // Ignore non-playing updates once closing bell or completion has initiated
-      if (!isPlaying && hasPlayedClosingBellRef.current) {
+      // Ignore spurious background/service-bind callbacks during the 3s prep countdown or after completion
+      if (isCompletedRef.current || prepCountRef.current > 0) {
         return;
       }
       // Prevent OS audio focus gain or lockscreen play from resuming while exit confirmation is open
       if (isPlaying && showExitConfirmRef.current) {
-        pauseZenMeditationSoundscape();
-        pauseGuidedVoice();
+        stopSingingBowl();
+        pauseZenMeditationSoundscape({ immediate: true });
+        pauseGuidedVoice({ immediate: true });
         return;
       }
-      if (!isPlaying && prepCountRef.current > 0 && AppState.currentState === "active") {
-        setShowExitConfirm(true);
+
+      // Synchronously pause/resume ALL audio tracks right here without waiting for React
+      // passive effects (which Android can throttle/delay when the screen is locked or backgrounded).
+      const nextPaused = !isPlaying;
+      isPausedRef.current = nextPaused;
+      remotePausedTargetRef.current = nextPaused;
+
+      if (nextPaused) {
+        stopSingingBowl();
+        pauseGuidedVoice({ immediate: true });
+        pauseZenMeditationSoundscape({ immediate: true });
+      } else if (!isMutedRef.current && hasStartedAudioRef.current && !hasPlayedClosingBellRef.current) {
+        resumeGuidedVoice();
+        if (isZenMeditationSoundscapeActive()) {
+          resumeZenMeditationSoundscape();
+        } else {
+          startZenMeditationSoundscape({
+            soundscape: selectedSoundscape,
+            targetVolume:
+              selectedSoundscape === "silent" ? 0 : MEDITATION_AUDIO_LEVELS.BASELINE,
+            fadeInMs: 1200,
+            sessionTitle: meditation.name,
+            initiallyDucked:
+              isGuidedVoiceCurrentlySpeaking() && selectedSoundscape !== "silent",
+            useAudioFocus,
+          });
+        }
       }
-      setIsPaused((prev) => (prev === !isPlaying ? prev : !isPlaying));
+
+      setIsPaused((prev) => {
+        if (prev === nextPaused) {
+          remotePausedTargetRef.current = null;
+          return prev;
+        }
+        return nextPaused;
+      });
     });
     setMeditationTickListener(() => {
+      tickActiveMeditationFade();
+      tickActiveVoiceFade();
       prepTickRef.current?.();
       if (Date.now() - lastTickRunMsRef.current >= 320) {
         tickRef.current?.();
@@ -230,7 +266,7 @@ export default function ActiveMeditationSessionScreen() {
       setMeditationPlaybackListener(null);
       setMeditationTickListener(null);
     };
-  }, []);
+  }, [meditation.name, selectedSoundscape, useAudioFocus]);
 
   // Start soundscape and ring opening bell after prep countdown
   useEffect(() => {
@@ -289,8 +325,18 @@ export default function ActiveMeditationSessionScreen() {
       prevPausedRef.current = isPaused;
       return;
     }
-    if (prevPausedRef.current === isPaused) return;
+    if (prevPausedRef.current === isPaused) {
+      remotePausedTargetRef.current = null;
+      return;
+    }
     prevPausedRef.current = isPaused;
+
+    // Skip duplicate audio transition if remote notification/lockscreen listener already applied it synchronously
+    if (remotePausedTargetRef.current === isPaused) {
+      remotePausedTargetRef.current = null;
+      return;
+    }
+    remotePausedTargetRef.current = null;
 
     if (isPaused) {
       stopSingingBowl();
@@ -440,6 +486,7 @@ export default function ActiveMeditationSessionScreen() {
   // Robust guided voice cue trigger (idempotent, callable by timers or background ticks)
   const triggerVoiceCue = useCallback(
     (idx: number) => {
+      if (isPausedRef.current || isCompletedRef.current || prepCountRef.current > 0) return;
       if (idx <= lastTriggeredCueIdxRef.current) return;
       const cue = voiceSchedule[idx];
       if (!cue) return;
@@ -525,6 +572,8 @@ export default function ActiveMeditationSessionScreen() {
             const preDuckDelay = Math.max(0, delayMs - 1400);
             const tDuck = setTimeout(() => {
               if (
+                !isPausedRef.current &&
+                !isCompletedRef.current &&
                 !isMutedRef.current &&
                 !hasPlayedClosingBellRef.current &&
                 idx > lastTriggeredCueIdxRef.current &&
@@ -537,7 +586,9 @@ export default function ActiveMeditationSessionScreen() {
             scheduledTimeouts.push(tDuck);
           }
           const t = setTimeout(() => {
-            triggerVoiceCue(idx);
+            if (!isPausedRef.current && !isCompletedRef.current) {
+              triggerVoiceCue(idx);
+            }
           }, delayMs);
           scheduledTimeouts.push(t);
         }
@@ -549,7 +600,7 @@ export default function ActiveMeditationSessionScreen() {
       const bellTargetMs = (totalSessionSeconds - 5) * 1000;
       const bellDelayMs = Math.max(0, bellTargetMs - currentBaseMs);
       const t = setTimeout(() => {
-        if (!hasPlayedClosingBellRef.current) {
+        if (!isPausedRef.current && !isCompletedRef.current && !hasPlayedClosingBellRef.current) {
           hasPlayedClosingBellRef.current = true;
           fadeOutZenMeditationSoundscape(4200, false);
           if (endingBell !== "0" && !isMutedRef.current) {
@@ -582,12 +633,15 @@ export default function ActiveMeditationSessionScreen() {
     const completionTargetMs = totalSessionSeconds * 1000;
     const completionDelayMs = Math.max(0, completionTargetMs - currentBaseMs);
     const completionTimeout = setTimeout(() => {
-      completeSession();
+      if (!isPausedRef.current && !isCompletedRef.current) {
+        completeSession();
+      }
     }, completionDelayMs);
     scheduledTimeouts.push(completionTimeout);
 
     // 4. Wall-clock interval polling (keeps UI state synchronized and catches up on wake)
     const tick = () => {
+      if (isPausedRef.current || isCompletedRef.current || prepCountRef.current > 0) return;
       lastTickRunMsRef.current = Date.now();
       const totalMs = accumulatedMsRef.current + (Date.now() - runStartedAt);
       const nextSeconds = Math.floor(totalMs / 1000);
@@ -671,18 +725,37 @@ export default function ActiveMeditationSessionScreen() {
     selectedSoundscape,
   ]);
 
-  // Immediately resync wall-clock elapsed time, cues, and completion when returning from screen lock/background
+  // Immediately resync wall-clock elapsed time, pending fades, and native play/pause truth on wake
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
       if (nextState === "active") {
+        tickActiveMeditationFade();
+        tickActiveVoiceFade();
+
         if (
-          prepCountRef.current > 0 &&
-          isPausedRef.current &&
+          hasStartedAudioRef.current &&
+          prepCountRef.current === 0 &&
           !isCompletedRef.current &&
-          !showExitConfirmRef.current
+          !isMutedRef.current &&
+          !hasPlayedClosingBellRef.current &&
+          isZenMeditationSoundscapeActive()
         ) {
-          setShowExitConfirm(true);
+          const nativePlaying = getZenMeditationNativePlaying();
+          if (nativePlaying === true && isPausedRef.current) {
+            // Re-enforce pause if OS resumed native player behind a paused UI/exit dialog
+            pauseZenMeditationSoundscape({ immediate: true });
+            pauseGuidedVoice({ immediate: true });
+          } else if (nativePlaying === false && !isPausedRef.current) {
+            // Reconcile UI + voice if notification/OS paused native player while backgrounded
+            isPausedRef.current = true;
+            remotePausedTargetRef.current = true;
+            stopSingingBowl();
+            pauseGuidedVoice({ immediate: true });
+            pauseZenMeditationSoundscape({ immediate: true });
+            setIsPaused(true);
+          }
         }
+
         prepTickRef.current?.();
         tickRef.current?.();
       }
@@ -699,6 +772,7 @@ export default function ActiveMeditationSessionScreen() {
 
   const handleTogglePause = () => {
     if (isPrepping) return;
+    remotePausedTargetRef.current = null;
     setIsPaused((prev) => !prev);
   };
 
@@ -717,12 +791,14 @@ export default function ActiveMeditationSessionScreen() {
       return;
     }
     // Always pause practice and show confirmation dialog whenever user tries to exit
+    remotePausedTargetRef.current = null;
     setIsPaused(true);
     setShowExitConfirm(true);
   }, [haptics, isCompleted, safeGoBack, setIsPaused, setShowExitConfirm]);
 
   const handleResumePractice = useCallback(() => {
     haptics.tick();
+    remotePausedTargetRef.current = null;
     setShowExitConfirm(false);
     setIsPaused(false);
   }, [haptics, setIsPaused, setShowExitConfirm]);

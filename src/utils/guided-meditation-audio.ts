@@ -1,4 +1,5 @@
 import { AudioPlayer, createAudioPlayer, type AudioSource } from 'expo-audio';
+import { AppState } from 'react-native';
 
 import { configureAudioMode, isAudioModeConfigured, preloadAudioAsset } from './zen-chime';
 
@@ -664,6 +665,7 @@ let preloadedVoiceAsset: AudioSource | null = null;
 let voiceStatusSub: { remove: () => void } | null = null;
 let finishSafetyTimer: ReturnType<typeof setTimeout> | null = null;
 let voiceFadeTimer: ReturnType<typeof setInterval> | null = null;
+let activeVoiceFadeStep: (() => void) | null = null;
 let voiceFadeGen = 0;
 let isVoiceSpeaking = false;
 let isVoicePaused = false;
@@ -701,10 +703,19 @@ function disposeVoicePlayer(player: AudioPlayer | null) {
 
 function clearVoiceFade() {
   voiceFadeGen += 1;
+  activeVoiceFadeStep = null;
   if (voiceFadeTimer) {
     clearInterval(voiceFadeTimer);
     voiceFadeTimer = null;
   }
+}
+
+/**
+ * Advances any active voice fade using native playback status callbacks so
+ * Android Doze/lockscreen timer throttling can never leave voice stuck at volume 0.
+ */
+export function tickActiveVoiceFade() {
+  activeVoiceFadeStep?.();
 }
 
 function fadeVoiceVolume(
@@ -726,7 +737,12 @@ function fadeVoiceVolume(
   } catch {
     startVol = 0;
   }
-  if (durationMs <= 0 || (!waitForPlayback && Math.abs(clampedTo - startVol) < 0.005)) {
+  const isAppActive = AppState.currentState === 'active';
+  if (
+    !isAppActive ||
+    durationMs <= 0 ||
+    (!waitForPlayback && Math.abs(clampedTo - startVol) < 0.005)
+  ) {
     try {
       player.volume = clampedTo;
     } catch {
@@ -746,7 +762,7 @@ function fadeVoiceVolume(
   const myClipGen = clipGeneration;
   const myFadeGen = voiceFadeGen;
 
-  voiceFadeTimer = setInterval(() => {
+  const stepFade = () => {
     if (
       myFadeGen !== voiceFadeGen ||
       myClipGen !== clipGeneration ||
@@ -755,6 +771,18 @@ function fadeVoiceVolume(
       if (myFadeGen === voiceFadeGen) {
         clearVoiceFade();
       }
+      return;
+    }
+
+    // If screen locks mid-fade, snap cleanly to target so JS throttling never silences voice or delays pause
+    if (AppState.currentState !== 'active') {
+      clearVoiceFade();
+      try {
+        player.volume = clampedTo;
+      } catch {
+        // ignore
+      }
+      onComplete?.();
       return;
     }
 
@@ -806,7 +834,10 @@ function fadeVoiceVolume(
       clearVoiceFade();
       onComplete?.();
     }
-  }, 20);
+  };
+
+  activeVoiceFadeStep = stepFade;
+  voiceFadeTimer = setInterval(stepFade, 20);
 }
 
 function clearVoiceTimer() {
@@ -890,6 +921,7 @@ function attachVoiceStatusListener(player: AudioPlayer) {
   if (voiceStatusSub) return;
   try {
     voiceStatusSub = player.addListener('playbackStatusUpdate', (status) => {
+      activeVoiceFadeStep?.();
       // Ignore any stale finish event emitted right after replacing sources
       if (
         !isVoiceSpeaking ||
@@ -966,8 +998,15 @@ function startCueAudioAtOffset(
       }
 
       cueAudioStarted = true;
-      voicePlayer.play();
-      fadeVoiceVolume(GUIDED_VOICE_GAIN, clampedOffset <= 0.25 ? 240 : 160, true);
+      if (AppState.currentState === 'active') {
+        voicePlayer.volume = 0;
+        voicePlayer.play();
+        fadeVoiceVolume(GUIDED_VOICE_GAIN, clampedOffset <= 0.25 ? 240 : 160, true);
+      } else {
+        // Screen locked / backgrounded: never leave voice at 0 waiting on throttled JS timers
+        voicePlayer.volume = GUIDED_VOICE_GAIN;
+        voicePlayer.play();
+      }
       const startCb = activeStartCallback;
       activeStartCallback = null;
       startCb?.();
@@ -1030,8 +1069,19 @@ export function playGuidedVoiceCue(
   }
 }
 
-export function pauseGuidedVoice() {
-  if (!isVoiceSpeaking || isVoicePaused) return;
+export function pauseGuidedVoice(options?: { immediate?: boolean }) {
+  if (!isVoiceSpeaking || isVoicePaused) {
+    if (options?.immediate && voicePlayer && isVoiceSpeaking) {
+      clearVoiceFade();
+      try {
+        voicePlayer.volume = 0;
+        voicePlayer.pause();
+      } catch {
+        // ignore
+      }
+    }
+    return;
+  }
   isVoicePaused = true;
   clearVoiceFade();
   clearVoiceTimer();
@@ -1043,7 +1093,13 @@ export function pauseGuidedVoice() {
   }
   try {
     const currentVol = typeof voicePlayer.volume === 'number' ? voicePlayer.volume : 0;
-    if (isVoiceMuted || !voicePlayer.playing || currentVol < 0.01) {
+    if (
+      options?.immediate ||
+      AppState.currentState !== 'active' ||
+      isVoiceMuted ||
+      !voicePlayer.playing ||
+      currentVol < 0.01
+    ) {
       voicePlayer.volume = 0;
       voicePlayer.pause();
       return;
@@ -1087,11 +1143,18 @@ export function resumeGuidedVoice() {
     if (voicePlayer) {
       clearVoiceFade();
       const alreadyPlaying = !!voicePlayer.playing;
-      if (!alreadyPlaying) {
-        voicePlayer.volume = 0;
-        voicePlayer.play();
+      if (AppState.currentState !== 'active') {
+        voicePlayer.volume = GUIDED_VOICE_GAIN;
+        if (!alreadyPlaying) {
+          voicePlayer.play();
+        }
+      } else {
+        if (!alreadyPlaying) {
+          voicePlayer.volume = 0;
+          voicePlayer.play();
+        }
+        fadeVoiceVolume(GUIDED_VOICE_GAIN, 160, !alreadyPlaying);
       }
-      fadeVoiceVolume(GUIDED_VOICE_GAIN, 160, !alreadyPlaying);
     }
   } catch {
     // ignore
@@ -1105,7 +1168,13 @@ export function setGuidedVoiceMuted(muted: boolean) {
     if (muted) {
       if (!voicePlayer) return;
       const currentVol = typeof voicePlayer.volume === 'number' ? voicePlayer.volume : 0;
-      if (isVoiceSpeaking && !isVoicePaused && voicePlayer.playing && currentVol >= 0.01) {
+      if (
+        AppState.currentState === 'active' &&
+        isVoiceSpeaking &&
+        !isVoicePaused &&
+        voicePlayer.playing &&
+        currentVol >= 0.01
+      ) {
         fadeVoiceVolume(0, 140, false, () => {
           if (!isVoiceMuted && !isVoicePaused) return;
           try {
@@ -1132,11 +1201,18 @@ export function setGuidedVoiceMuted(muted: boolean) {
         startCueAudioAtOffset(activeCueSpec, myGen, liveElapsedSec);
       } else if (voicePlayer) {
         const alreadyPlaying = !!voicePlayer.playing;
-        if (!alreadyPlaying) {
-          voicePlayer.volume = 0;
-          voicePlayer.play();
+        if (AppState.currentState !== 'active') {
+          voicePlayer.volume = GUIDED_VOICE_GAIN;
+          if (!alreadyPlaying) {
+            voicePlayer.play();
+          }
+        } else {
+          if (!alreadyPlaying) {
+            voicePlayer.volume = 0;
+            voicePlayer.play();
+          }
+          fadeVoiceVolume(GUIDED_VOICE_GAIN, 160, !alreadyPlaying);
         }
-        fadeVoiceVolume(GUIDED_VOICE_GAIN, 160, !alreadyPlaying);
       }
     }
   } catch {

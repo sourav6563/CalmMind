@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.sourav.calmmind",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#F8F3E4",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -157,10 +157,10 @@ export function useBreathPhase(
     return () => cancelAnimationFrame(frame);
   }, [running, finished, phaseIndex, cycle, advance, safePhases]);
 
-  // Pause: freeze the remaining time so resume continues mid-phase.
+  // Pause: freeze the remaining time so resume continues mid-phase (min 1ms so finishing phase never restarts).
   useEffect(() => {
     if (!running && deadlineRef.current !== 0 && !finished) {
-      pausedRemainingRef.current = Math.max(0, deadlineRef.current - Date.now());
+      pausedRemainingRef.current = Math.max(1, deadlineRef.current - Date.now());
       deadlineRef.current = 0;
     }
   }, [running, finished]);

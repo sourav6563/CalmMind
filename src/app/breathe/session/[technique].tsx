@@ -122,6 +122,7 @@ export default function ActiveBreatheSessionScreen() {
   const prepAccumulatedMsRef = useRef(0);
   const hasSavedRecentRef = useRef(false);
   const pausedByBackgroundRef = useRef(false);
+  const remotePausedTargetRef = useRef<boolean | null>(null);
   const hasStartedBreathscapeRef = useRef(false);
   const justStartedAudioCommitRef = useRef(false);
   const lastModulatedPhaseRef = useRef<{ cycle: number; phaseIndex: number }>({
@@ -179,9 +180,17 @@ export default function ActiveBreatheSessionScreen() {
         pauseZenBreathscape({ immediate: true, hideLockScreen: true });
         return;
       }
+      const nextPaused = !isPlaying;
+      remotePausedTargetRef.current = nextPaused;
+      if (nextPaused) {
+        pauseZenBreathscape({ immediate: true });
+      }
       setIsPaused((prev) => {
-        if (prev === !isPlaying) return prev;
-        return !isPlaying;
+        if (prev === nextPaused) {
+          remotePausedTargetRef.current = null;
+          return prev;
+        }
+        return nextPaused;
       });
     });
     return () => {
@@ -228,11 +237,12 @@ export default function ActiveBreatheSessionScreen() {
     setZenBreathscapeMuted(isSoundMuted);
   }, [isSoundMuted, isPrepping]);
 
-  // Auto-pause breathing pacer & audio cleanly if the app moves into background (prevents pacer/audio drift)
+  // Auto-pause breathing pacer & audio cleanly if the app moves into background (even if already paused via dialog)
   useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {
       if (nextState === "background" && !isCompleted) {
         pausedByBackgroundRef.current = true;
+        pauseZenBreathscape({ immediate: true, hideLockScreen: true });
         setIsPaused(true);
         // Play/Pause button is hidden during 3s prep countdown, so reveal Resume dialog if backgrounded early
         if (isPrepping) {
@@ -423,8 +433,22 @@ export default function ActiveBreatheSessionScreen() {
       prevPausedRef.current = isPaused;
       return;
     }
-    if (prevPausedRef.current === isPaused) return;
+    if (prevPausedRef.current === isPaused) {
+      remotePausedTargetRef.current = null;
+      return;
+    }
     prevPausedRef.current = isPaused;
+
+    // If remote notification pause already halted audio synchronously, just keep lockscreen/state aligned
+    if (remotePausedTargetRef.current === true && isPaused) {
+      remotePausedTargetRef.current = null;
+      if (pausedByBackgroundRef.current || AppState.currentState !== "active") {
+        pausedByBackgroundRef.current = false;
+        pauseZenBreathscape({ immediate: true, hideLockScreen: true });
+      }
+      return;
+    }
+    remotePausedTargetRef.current = null;
 
     if (isPaused) {
       const fromBackground =
@@ -483,31 +507,19 @@ export default function ActiveBreatheSessionScreen() {
       return;
     }
     // Always pause and show confirmation dialog whenever cross button is tapped
+    remotePausedTargetRef.current = null;
     setIsPaused(true);
     setShowExitConfirm(true);
   }, [haptics, isCompleted, safeGoBack]);
 
   const handleResumePractice = useCallback(() => {
     haptics.tick();
+    remotePausedTargetRef.current = null;
     setShowExitConfirm(false);
     setIsPaused(false);
   }, [haptics]);
 
-  const isOpenFlowComplete =
-    targetCycles === 0 && !isPrepping && elapsedSeconds >= 5;
-
-  const handleFinishOpenFlow = useCallback(() => {
-    haptics.done();
-    stopZenBreathscapeImmediately(breathOwnerRef.current);
-    setShowExitConfirm(false);
-    setIsCompleted(true);
-  }, [haptics]);
-
   const handleConfirmExit = () => {
-    if (isOpenFlowComplete) {
-      handleFinishOpenFlow();
-      return;
-    }
     haptics.tick();
     stopZenBreathscapeImmediately(breathOwnerRef.current);
     releaseZenBreathscape(breathOwnerRef.current);
@@ -548,6 +560,7 @@ export default function ActiveBreatheSessionScreen() {
 
   const handleTogglePause = () => {
     if (isPrepping) return;
+    remotePausedTargetRef.current = null;
     const next = !isPaused;
     setIsPaused(next);
   };
@@ -781,8 +794,6 @@ export default function ActiveBreatheSessionScreen() {
         <SessionScrubber
           isPaused={isPaused}
           onTogglePause={handleTogglePause}
-          onFinish={isOpenFlowComplete ? handleFinishOpenFlow : undefined}
-          finishLabel="Finish Practice"
           disabled={isPrepping}
         />
       </View>
@@ -849,7 +860,7 @@ export default function ActiveBreatheSessionScreen() {
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={isOpenFlowComplete ? "Finish practice" : "End session"}
+                accessibilityLabel="End session"
                 onPress={handleConfirmExit}
                 className="min-h-[48px] py-2.5 px-4 rounded-full bg-white/90 border border-zen-border/90 items-center justify-center active:bg-white active:scale-[0.98]"
                 style={{ width: "100%", maxWidth: 240 }}
@@ -859,7 +870,7 @@ export default function ActiveBreatheSessionScreen() {
                   numberOfLines={1}
                   className="text-zen-charcoal text-sm font-semibold tracking-wide"
                 >
-                  {isOpenFlowComplete ? "Finish Practice" : "End Practice"}
+                  End Practice
                 </Text>
               </Pressable>
             </View>

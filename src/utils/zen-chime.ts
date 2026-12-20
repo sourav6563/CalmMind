@@ -1,6 +1,7 @@
 import { Asset } from 'expo-asset';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { AudioPlayer, createAudioPlayer, preload, setAudioModeAsync } from 'expo-audio';
+import { AppState } from 'react-native';
 
 function canUseLockScreenControls(): boolean {
   // Lock screen media controls require custom foreground service declarations in AndroidManifest.xml,
@@ -183,6 +184,14 @@ let currentBreathPhaseKind: 'inhale' | 'exhale' | 'hold' = 'inhale';
 let currentPhaseTotalSeconds = 4;
 let suppressAutoPauseUntilMs = 0;
 let suppressAutoResumeUntilMs = 0;
+let pendingBreathLoopPauseTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearPendingBreathLoopPause() {
+  if (pendingBreathLoopPauseTimer) {
+    clearTimeout(pendingBreathLoopPauseTimer);
+    pendingBreathLoopPauseTimer = null;
+  }
+}
 
 let breathOwnerToken = 0;
 let meditationOwnerToken = 0;
@@ -709,7 +718,8 @@ function setupStatusListener(player: AudioPlayer) {
       }
 
       // Bidirectional remote media controls for breathing session (lockscreen / bluetooth headsets)
-      // Guard against startup transitions, unloaded metadata, loop boundaries, and our own de-click fades
+      // Clear suppression windows as soon as ExoPlayer confirms the target state so subsequent
+      // rapid Pause/Play taps are never dropped.
       const now = Date.now();
       if (
         breathPlaybackListener &&
@@ -718,24 +728,41 @@ function setupStatusListener(player: AudioPlayer) {
         !status.didJustFinish &&
         !status.isBuffering
       ) {
-        const isNearLoopBoundary =
-          status.duration > 1 && status.currentTime >= status.duration - 0.35;
+        if (status.playing) {
+          clearPendingBreathLoopPause();
+          suppressAutoPauseUntilMs = 0;
+          if (isBreathPaused && now >= suppressAutoResumeUntilMs) {
+            isBreathPaused = false;
+            breathPlaybackListener(true);
+          }
+        } else {
+          suppressAutoResumeUntilMs = 0;
+          const isNearLoopBoundary =
+            status.duration > 1 && status.currentTime >= status.duration - 0.35;
 
-        if (
-          !status.playing &&
-          !isBreathPaused &&
-          !isNearLoopBoundary &&
-          now >= suppressAutoPauseUntilMs
-        ) {
-          isBreathPaused = true;
-          breathPlaybackListener(false);
-        } else if (
-          status.playing &&
-          isBreathPaused &&
-          now >= suppressAutoResumeUntilMs
-        ) {
-          isBreathPaused = false;
-          breathPlaybackListener(true);
+          if (!isBreathPaused && now >= suppressAutoPauseUntilMs) {
+            if (isNearLoopBoundary) {
+              clearPendingBreathLoopPause();
+              pendingBreathLoopPauseTimer = setTimeout(() => {
+                pendingBreathLoopPauseTimer = null;
+                if (
+                  isSessionActive &&
+                  !isSlowDownActive &&
+                  !isMutedGlobal &&
+                  !isBreathPaused &&
+                  player === soundPlayer &&
+                  !player.playing
+                ) {
+                  isBreathPaused = true;
+                  breathPlaybackListener?.(false);
+                }
+              }, 350);
+            } else {
+              clearPendingBreathLoopPause();
+              isBreathPaused = true;
+              breathPlaybackListener(false);
+            }
+          }
         }
       }
     });
@@ -957,7 +984,9 @@ export function pauseZenBreathscape(options?: {
   hideLockScreen?: boolean;
 }) {
   isBreathPaused = true;
-  suppressAutoResumeUntilMs = Date.now() + 450;
+  clearPendingBreathLoopPause();
+  suppressAutoPauseUntilMs = 0;
+  suppressAutoResumeUntilMs = Date.now() + 1000;
   clearFade();
   stopBreathWatchdog();
   try {
@@ -965,7 +994,12 @@ export function pauseZenBreathscape(options?: {
       syncBreathLockScreenControls(false);
     }
     if (soundPlayer && isSessionActive) {
-      if (options?.immediate || !soundPlayer.playing || currentAudioVolume < 0.005) {
+      if (
+        options?.immediate ||
+        AppState.currentState !== 'active' ||
+        !soundPlayer.playing ||
+        currentAudioVolume < 0.005
+      ) {
         soundPlayer.volume = 0;
         currentAudioVolume = 0;
         soundPlayer.pause();
@@ -993,6 +1027,7 @@ export function resumeZenBreathscape(options?: {
   remainingSeconds?: number;
 }) {
   isBreathPaused = false;
+  clearPendingBreathLoopPause();
   clearFade();
   try {
     if (soundPlayer && isSessionActive && !isMutedGlobal) {
@@ -1203,6 +1238,7 @@ export function stopZenBreathscapeImmediately(ownerToken?: number) {
   }
   clearFade();
   stopBreathWatchdog();
+  clearPendingBreathLoopPause();
   isSessionActive = false;
   isBreathPreRoll = false;
   isBreathPreRollDesired = false;
@@ -1232,6 +1268,7 @@ export function releaseZenBreathscape(ownerToken?: number) {
   }
   clearFade();
   stopBreathWatchdog();
+  clearPendingBreathLoopPause();
   isSessionActive = false;
   isBreathPreRoll = false;
   isBreathPreRollDesired = false;
@@ -1326,13 +1363,16 @@ export function playSingingBowl(volume = 0.50) {
       }
       if (myGen !== bellPlaybackGeneration || !bellPlayer) return;
 
-      // Wait briefly if native player is still buffering on cold start so attack chime isn't clipped
-      for (let wait = 0; wait < 25; wait += 1) {
+      // Wait briefly in foreground if native player is still buffering on cold start so attack chime isn't clipped.
+      // When locked/backgrounded, call play() directly so Doze-throttled JS timers never stall the closing gong.
+      if (AppState.currentState === 'active') {
+        for (let wait = 0; wait < 25; wait += 1) {
+          if (myGen !== bellPlaybackGeneration || !bellPlayer) return;
+          if (bellPlayer.isLoaded) break;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
         if (myGen !== bellPlaybackGeneration || !bellPlayer) return;
-        if (bellPlayer.isLoaded) break;
-        await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      if (myGen !== bellPlaybackGeneration || !bellPlayer) return;
 
       bellPlayer.volume = clampedVol;
       bellPlayer.play();
@@ -1379,6 +1419,7 @@ let meditationPlayer: AudioPlayer | null = null;
 let meditationStatusSub: { remove: () => void } | null = null;
 let meditationWatchdog: ReturnType<typeof setInterval> | null = null;
 let meditationFadeInterval: ReturnType<typeof setInterval> | null = null;
+let activeMeditationFadeStep: (() => void) | null = null;
 let meditationBreathInterval: ReturnType<typeof setInterval> | null = null;
 let meditationFadeGen = 0;
 let meditationStartGen = 0;
@@ -1395,6 +1436,14 @@ let meditationUseAudioFocus = true;
 let meditationUpdateIntervalMs = 500;
 let suppressMedAutoPauseUntilMs = 0;
 let suppressMedAutoResumeUntilMs = 0;
+let pendingMedLoopPauseTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearPendingMedLoopPause() {
+  if (pendingMedLoopPauseTimer) {
+    clearTimeout(pendingMedLoopPauseTimer);
+    pendingMedLoopPauseTimer = null;
+  }
+}
 
 function stopMeditationAmbientBreath() {
   if (meditationBreathInterval) {
@@ -1451,10 +1500,32 @@ function startMeditationAmbientBreath(centerVolume: number) {
 
 function clearMeditationFade() {
   stopMeditationAmbientBreath();
+  activeMeditationFadeStep = null;
   meditationFadeGen += 1;
   if (meditationFadeInterval) {
     clearInterval(meditationFadeInterval);
     meditationFadeInterval = null;
+  }
+}
+
+/**
+ * Advances any active meditation volume ramp on native playback status callbacks so
+ * Android Doze/lockscreen timer throttling never stalls intro fades or pause fades.
+ */
+export function tickActiveMeditationFade() {
+  activeMeditationFadeStep?.();
+}
+
+export function isZenMeditationSoundscapePaused(): boolean {
+  return isMeditationPaused;
+}
+
+export function getZenMeditationNativePlaying(): boolean | null {
+  if (!meditationPlayer) return null;
+  try {
+    return !!meditationPlayer.playing;
+  } catch {
+    return null;
   }
 }
 
@@ -1508,10 +1579,11 @@ function rampMeditationVolume(
 
   const intervalTime = durationMs <= 300 ? 20 : 40;
   const gen = meditationFadeGen;
-  let hasPlaybackStarted = !waitForPlayback;
-  let settleHoldDone = !waitForPlayback;
+  const isAppActive = AppState.currentState === 'active';
+  let hasPlaybackStarted = !waitForPlayback || !isAppActive;
+  let settleHoldDone = !waitForPlayback || !isAppActive;
   let settleHoldTicks = 0;
-  const requiredSettleTicks = waitForPlayback ? (intervalTime <= 25 ? 4 : 3) : 0;
+  const requiredSettleTicks = waitForPlayback && isAppActive ? (intervalTime <= 25 ? 4 : 3) : 0;
   let waitTicks = 0;
   const maxWaitTicks = Math.max(12, Math.round(1200 / intervalTime));
   let rampStartMs = Date.now();
@@ -1521,15 +1593,29 @@ function rampMeditationVolume(
   player.volume = clampedFrom;
   meditationCurrentVolume = clampedFrom;
 
-  meditationFadeInterval = setInterval(() => {
+  const stepFade = () => {
     if (gen !== meditationFadeGen || player !== meditationPlayer) {
       return;
     }
 
     if (!hasPlaybackStarted) {
-      if (player.playing || waitTicks >= maxWaitTicks) {
+      if (player.playing || waitTicks >= maxWaitTicks || AppState.currentState !== 'active') {
         hasPlaybackStarted = true;
         settleHoldTicks = 1;
+        if (AppState.currentState !== 'active') {
+          settleHoldDone = true;
+          rampStartMs = Date.now();
+        } else {
+          try {
+            player.volume = clampedFrom;
+            meditationCurrentVolume = clampedFrom;
+          } catch {
+            clearMeditationFade();
+          }
+          return;
+        }
+      } else {
+        waitTicks += 1;
         try {
           player.volume = clampedFrom;
           meditationCurrentVolume = clampedFrom;
@@ -1538,18 +1624,10 @@ function rampMeditationVolume(
         }
         return;
       }
-      waitTicks += 1;
-      try {
-        player.volume = clampedFrom;
-        meditationCurrentVolume = clampedFrom;
-      } catch {
-        clearMeditationFade();
-      }
-      return;
     }
 
     if (!settleHoldDone) {
-      if (settleHoldTicks < requiredSettleTicks) {
+      if (AppState.currentState === 'active' && settleHoldTicks < requiredSettleTicks) {
         settleHoldTicks += 1;
         try {
           player.volume = clampedFrom;
@@ -1605,7 +1683,10 @@ function rampMeditationVolume(
     } catch {
       clearMeditationFade();
     }
-  }, intervalTime);
+  };
+
+  activeMeditationFadeStep = stepFade;
+  meditationFadeInterval = setInterval(stepFade, intervalTime);
 }
 
 function ensureMeditationPlaying(fromWatchdog = false) {
@@ -1656,16 +1737,11 @@ function attachMeditationLoopSafety(player: AudioPlayer) {
         return;
       }
 
-      // During closing dissolve, still drive wall-clock tick to completion while skipping loop rescue/auto-pause
-      if (isMeditationClosingFade) {
-        if (status.isLoaded && status.playing && !isMeditationPaused) {
-          meditationTickListener?.();
-        }
-        return;
-      }
+      // Advance any active volume ramp on native status callbacks so lockscreen/Doze never stalls fades
+      activeMeditationFadeStep?.();
 
-      // If the track finished and for any reason did not loop natively, resume cleanly
-      if (status.didJustFinish && !status.playing && !isMeditationPaused) {
+      // If the track finished and for any reason did not loop natively, resume cleanly (never during closing fade)
+      if (!isMeditationClosingFade && status.didJustFinish && !status.playing && !isMeditationPaused) {
         try {
           suppressMedAutoPauseUntilMs = Date.now() + 900;
           player.loop = true;
@@ -1678,28 +1754,47 @@ function attachMeditationLoopSafety(player: AudioPlayer) {
         return;
       }
 
-      // Bidirectional remote media controls (lockscreen notification & bluetooth headsets)
-      // Guard against startup, unloaded state, loop boundaries, and our own de-click fades
+      // Bidirectional remote media controls (lockscreen notification & bluetooth headsets).
+      // Clear suppression windows as soon as ExoPlayer confirms the target state so subsequent
+      // rapid Pause/Play taps are never dropped.
       const now = Date.now();
       if (status.isLoaded && !status.didJustFinish && !status.isBuffering) {
-        const isNearLoopBoundary =
-          status.duration > 1 && status.currentTime >= status.duration - 0.35;
+        if (status.playing) {
+          clearPendingMedLoopPause();
+          suppressMedAutoPauseUntilMs = 0;
+          if (isMeditationPaused && now >= suppressMedAutoResumeUntilMs && meditationFadeInterval === null) {
+            isMeditationPaused = false;
+            meditationPlaybackListener?.(true);
+          }
+        } else {
+          suppressMedAutoResumeUntilMs = 0;
+          const isNearLoopBoundary =
+            !isMeditationClosingFade &&
+            status.duration > 1 &&
+            status.currentTime >= status.duration - 0.35;
 
-        if (
-          !status.playing &&
-          !isMeditationPaused &&
-          !isNearLoopBoundary &&
-          now >= suppressMedAutoPauseUntilMs
-        ) {
-          isMeditationPaused = true;
-          meditationPlaybackListener?.(false);
-        } else if (
-          status.playing &&
-          isMeditationPaused &&
-          now >= suppressMedAutoResumeUntilMs
-        ) {
-          isMeditationPaused = false;
-          meditationPlaybackListener?.(true);
+          if (!isMeditationPaused && now >= suppressMedAutoPauseUntilMs) {
+            if (isNearLoopBoundary) {
+              clearPendingMedLoopPause();
+              pendingMedLoopPauseTimer = setTimeout(() => {
+                pendingMedLoopPauseTimer = null;
+                if (
+                  isMeditationSessionActive &&
+                  !isMeditationPaused &&
+                  !isMeditationMutedTransition &&
+                  player === meditationPlayer &&
+                  !player.playing
+                ) {
+                  isMeditationPaused = true;
+                  meditationPlaybackListener?.(false);
+                }
+              }, 350);
+            } else {
+              clearPendingMedLoopPause();
+              isMeditationPaused = true;
+              meditationPlaybackListener?.(false);
+            }
+          }
         }
       }
 
@@ -1870,11 +1965,13 @@ export function startZenMeditationSoundscape(options?: {
       !!meditationPlayer;
 
     meditationStartGen += 1;
+    clearPendingMedLoopPause();
     isMeditationSessionActive = true;
     isMeditationPreRoll = false;
     isMeditationPaused = false;
     isMeditationClosingFade = false;
     isMeditationMutedTransition = false;
+    suppressMedAutoResumeUntilMs = 0;
     isMeditationDucked = !!options?.initiallyDucked;
     isMeditationBreathWaveDesired = !isSilent && !options?.initiallyDucked;
     meditationBaselineVolume = isSilent
@@ -2001,7 +2098,10 @@ export function duckZenMeditationSoundscape(
     return;
   }
   try {
-    ensureMeditationPlaying();
+    // Never call play() inside duck(); if OS/notification paused playback, respect it instead of restarting audio
+    if (!meditationPlayer.playing) {
+      return;
+    }
     rampMeditationVolume(meditationCurrentVolume, target, durationMs);
   } catch {
     // ignore
@@ -2038,7 +2138,10 @@ export function unduckZenMeditationSoundscape(
     return;
   }
   try {
-    ensureMeditationPlaying();
+    // Never call play() inside unduck(); if OS/notification paused playback, respect it instead of restarting audio
+    if (!meditationPlayer.playing) {
+      return;
+    }
     rampMeditationVolume(meditationCurrentVolume, target, durationMs, () => {
       if (
         isMeditationBreathWaveDesired &&
@@ -2054,14 +2157,21 @@ export function unduckZenMeditationSoundscape(
   }
 }
 
-export function pauseZenMeditationSoundscape() {
+export function pauseZenMeditationSoundscape(options?: { immediate?: boolean }) {
   if (!meditationPlayer || !isMeditationSessionActive) return;
   isMeditationPaused = true;
   isMeditationMutedTransition = false;
-  suppressMedAutoResumeUntilMs = Date.now() + 450;
+  clearPendingMedLoopPause();
+  suppressMedAutoPauseUntilMs = 0;
+  suppressMedAutoResumeUntilMs = Date.now() + 1000;
   clearMeditationFade();
   try {
-    if (!meditationPlayer.playing || meditationCurrentVolume < 0.005) {
+    if (
+      options?.immediate ||
+      AppState.currentState !== 'active' ||
+      !meditationPlayer.playing ||
+      meditationCurrentVolume < 0.005
+    ) {
       meditationPlayer.volume = 0;
       meditationCurrentVolume = 0;
       meditationPlayer.pause();
@@ -2084,6 +2194,7 @@ export function resumeZenMeditationSoundscape(targetVolume?: number) {
   if (!meditationPlayer || !isMeditationSessionActive) return;
   isMeditationPaused = false;
   isMeditationMutedTransition = false;
+  clearPendingMedLoopPause();
   if (isMeditationClosingFade) {
     meditationPlayer.pause();
     return;
@@ -2096,7 +2207,18 @@ export function resumeZenMeditationSoundscape(targetVolume?: number) {
     const target = getMeditationTargetVolume();
     const startVol = meditationPlayer.playing ? meditationCurrentVolume : 0;
     suppressMedAutoPauseUntilMs = Date.now() + 900;
+    suppressMedAutoResumeUntilMs = 0;
     meditationPlayer.loop = true;
+    if (AppState.currentState !== 'active' && target > 0.002) {
+      // Locked/backgrounded: avoid stalling at 0 waiting on throttled timers
+      meditationPlayer.volume = target;
+      meditationCurrentVolume = target;
+      meditationPlayer.play();
+      if (isMeditationBreathWaveDesired && !isMeditationDucked && !isMeditationClosingFade) {
+        startMeditationAmbientBreath(target);
+      }
+      return;
+    }
     meditationPlayer.volume = startVol;
     meditationCurrentVolume = startVol;
     meditationPlayer.play();
@@ -2182,6 +2304,7 @@ export function stopZenMeditationSoundscapeImmediately(ownerToken?: number) {
   }
   clearMeditationFade();
   stopMeditationWatchdog();
+  clearPendingMedLoopPause();
   detachMeditationListener();
   isMeditationSessionActive = false;
   isMeditationPreRoll = false;
@@ -2213,6 +2336,7 @@ export function releaseZenMeditationSoundscape(ownerToken?: number) {
   bellPlaybackGeneration += 1;
   clearMeditationFade();
   stopMeditationWatchdog();
+  clearPendingMedLoopPause();
   detachMeditationListener();
   isMeditationSessionActive = false;
   isMeditationPreRoll = false;
